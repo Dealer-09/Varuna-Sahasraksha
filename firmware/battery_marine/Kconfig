@@ -1,0 +1,24 @@
+menu "Varuna Marine Battery App"
+
+config VARUNA_MARINE_NO_HEATER
+	bool "Disable OreSat vacuum battery heaters for tropical/estuarine marine deployment"
+	default y
+	help
+	  Varuna Sahasraksha strips oresat-batteries-sch-heater.kicad_sch and
+	  SW1..4 flight inhibit switches (replaced with R56 0R_BATT_ARM jumper).
+	  Keep heater FET outputs permanently disabled in firmware.
+
+config VARUNA_BATTERY_NODE_ID
+	hex "CANopen Node ID for battery-eps"
+	default 0x04
+	help
+	  Logical fallback CANopen Node ID matching hardware Node 0x04 on CAN1.
+
+config VARUNA_BAT_LOW_MV
+	int "Pack undervoltage cutoff warning threshold (mV)"
+	default 6500
+	help
+	  Matches pod_orchestrator.py BAT_LEVEL_LOW_MV = 6500 mV.
+
+endmenu
+

@@ -1,0 +1,76 @@
+# Python / venv / packaging & test artifacts
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+
+# Editor / OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Vendored large KiCad library pack (clone oresat/oresat-kicad into third_party/oresat-kicad)
+third_party/oresat-kicad/
+third_party/oresat-configs/
+
+# Optional / deferred hardware modules not fitted on final Varuna core pod
+hardware/*-optional/
+
+# Copper MCP internal snapshots, tool scratch PNGs, and unpacked gerber intermediates
+**/.copper/
+**/copper-out/outline-pick.png
+**/copper-out/pcb-setup.png
+**/copper-out/fab/gerbers/
+
+# KiCad lock / backup / transient caches & upstream scrap files
+**/*-backups/
+**/*.lck
+**/_autosave-*
+**/.history/
+**/*.kicad_prl
+**/fp-info-cache
+hardware/**/log.txt
+hardware/**/test.kicad_sch
+
+# Copied upstream OreSat SolidWorks source parts (keep final Varuna CAD only)
+cad/varuna_1u_core/*.SLDASM
+cad/varuna_1u_core/*.SLDPRT
+!cad/varuna_1u_core/Varuna_*.SLDASM
+!cad/varuna_1u_core/Varuna_*.SLDPRT
+cad/varuna_1u_core/1U_BackplanePCB.step
+
+# Heavy regenerated CAD meshes & Blender working files (master .FCStd & .png render stay tracked)
+cad/exports/
+cad/renders/*.blend
+cad/stage1a_bench_pod/*.STL
+cad/stage1a_bench_pod/*.stl
+
+# SolidWorks / FreeCAD / Blender temp & auto-backup files
+**/.checkpoints/
+**/~$*
+**/*~.SLD*
+**/*.FCBak
+**/*.FCStd1
+**/*.blend1
+**/*.blend2
+
+# Data / simulation heavy outputs
+data/raw/
+data/cache/
+*.raw
+*.log
+*.tmp
+*.bak
+third_party/
