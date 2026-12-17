@@ -1,4 +1,4 @@
-"""Bathymetric regime routing, MNDWI water masking, and SWOT DBSCAN clutter filtering."""
+"""Bathymetric regime routing, MNDWI water masking, channel-width gating, and SWOT DBSCAN filtering."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from sklearn.cluster import DBSCAN
 from software.stage1a_bench.noir_turbidity_gate import TSM_EXTINCTION_THRESHOLD_G_M3
 
 RegimeName = Literal["TURBID_ACOUSTIC", "CLEAR_OPTICAL", "SWOT_HYBRID", "LAND_MASKED"]
+SWOT_MIN_CHANNEL_WIDTH_M = 40.0
+SWOT_RECOMMENDED_CHANNEL_WIDTH_M = 100.0
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,7 @@ class RegimeRoute:
     mndwi: float
     tsm_g_m3: float
     optical_sdb_allowed: bool
+    swot_width_eligible: bool
     reason: str
 
 
@@ -97,7 +100,6 @@ def cluster_swot_water_dbscan(
 
     water_mask = np.zeros(n_pts, dtype=bool)
     if unique_clusters:
-        # Select the largest cluster weighted toward optical water pixels if MNDWI is supplied
         mndwi_arr = np.asarray(mndwi, dtype=np.float64).ravel() if mndwi is not None else None
         best_cluster = max(
             unique_clusters,
@@ -111,7 +113,6 @@ def cluster_swot_water_dbscan(
         for cid in unique_clusters:
             cid_mask = labels == cid
             cid_wse = float(np.median(wse[cid_mask]))
-            # Retain main water surface and nearby tidal flats, reject elevated mangrove canopy clusters
             if cid_wse - ref_wse <= canopy_bias_threshold_m:
                 water_mask |= cid_mask
         if mndwi_arr is not None:
@@ -134,18 +135,23 @@ def route_bathymetric_regime(
     mndwi: float,
     tsm_g_m3: float,
     depth_hint_m: float | None = None,
+    channel_width_m: float | None = None,
     tsm_threshold_g_m3: float = TSM_EXTINCTION_THRESHOLD_G_M3,
     max_optical_depth_m: float = 20.0,
+    min_swot_width_m: float = SWOT_MIN_CHANNEL_WIDTH_M,
 ) -> RegimeRoute:
-    """Enforce Optical Negative Control (TSM > 50 g/m^3) before optical SDB invocation."""
+    """Enforce Optical Negative Control (TSM > 50 g/m^3) & SWOT width screening (40-100 m)."""
     if not np.isfinite(mndwi) or not np.isfinite(tsm_g_m3):
         raise ValueError("mndwi and tsm_g_m3 must be finite")
+    width_ok = True if channel_width_m is None else float(channel_width_m) >= min_swot_width_m
+
     if mndwi <= 0.0:
         return RegimeRoute(
             regime="LAND_MASKED",
             mndwi=float(mndwi),
             tsm_g_m3=float(tsm_g_m3),
             optical_sdb_allowed=False,
+            swot_width_eligible=width_ok,
             reason="MNDWI <= 0 indicates dry land, cloud shadow, or emergent canopy.",
         )
     if tsm_g_m3 > tsm_threshold_g_m3:
@@ -154,6 +160,7 @@ def route_bathymetric_regime(
             mndwi=float(mndwi),
             tsm_g_m3=float(tsm_g_m3),
             optical_sdb_allowed=False,
+            swot_width_eligible=width_ok,
             reason=(
                 f"Optical Negative Control triggered (TSM={tsm_g_m3:.1f} > "
                 f"{tsm_threshold_g_m3:.1f} g/m^3); routing to Ping2 acoustic / SWOT-NISAR."
@@ -161,13 +168,18 @@ def route_bathymetric_regime(
         )
     if depth_hint_m is not None and depth_hint_m > max_optical_depth_m:
         return RegimeRoute(
-            regime="SWOT_HYBRID",
+            regime="SWOT_HYBRID" if width_ok else "TURBID_ACOUSTIC",
             mndwi=float(mndwi),
             tsm_g_m3=float(tsm_g_m3),
             optical_sdb_allowed=False,
+            swot_width_eligible=width_ok,
             reason=(
-                f"Depth hint ({depth_hint_m:.1f} m) exceeds optical extinction limit "
-                f"({max_optical_depth_m:.1f} m); routing to Stage I altimetry + USV sonar."
+                f"Depth ({depth_hint_m:.1f} m) exceeds optical extinction limit ({max_optical_depth_m:.1f} m); "
+                + (
+                    "routing to Stage I SWOT + acoustic."
+                    if width_ok
+                    else f"channel width {channel_width_m:.1f} m < {min_swot_width_m:.1f} m SWOT floor; acoustic only."
+                )
             ),
         )
     return RegimeRoute(
@@ -175,5 +187,6 @@ def route_bathymetric_regime(
         mndwi=float(mndwi),
         tsm_g_m3=float(tsm_g_m3),
         optical_sdb_allowed=True,
+        swot_width_eligible=width_ok,
         reason="Clear water within optical penetration regime; Stage II SDB permitted.",
     )

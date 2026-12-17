@@ -1,4 +1,4 @@
-"""Stage II: Separate S2/L9 spectral feature engineering (53 features), Spatial Block CV, and LGBM-PSO."""
+"""Stage II: Gram-Schmidt pan-sharpening, 53 OTB spectral/GSMO/MMSD features, and Spatial CV + LGBM-PSO."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Literal
 
 import numpy as np
 from lightgbm import LGBMRegressor
+from scipy.ndimage import grey_dilation, grey_erosion
 from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
@@ -23,9 +24,10 @@ _BASE_ORDER = ("coastal", "blue", "green", "yellow613", "red", "nir")
 
 @dataclass(frozen=True)
 class PSOResult:
-    """Hyperparameters selected by Particle Swarm Optimization inside a training fold."""
+    """Hyperparameters and PSO-selected feature mask fitted strictly inside a training fold."""
 
     best_params: dict[str, float | int]
+    selected_feature_indices: tuple[int, ...]
     best_inner_rmse_m: float
     history_best_rmse: list[float]
 
@@ -51,6 +53,7 @@ class ModelComparisonSummary:
     sensor: SensorPipeline
     n_samples: int
     n_features: int
+    n_selected_features: int
     n_splits: int
     results: dict[str, ModelFoldMetrics]
     oof_predictions: dict[str, np.ndarray]
@@ -63,7 +66,7 @@ def virtual_band_613_landsat9(
     rho_green: np.ndarray | float,
     rho_red: np.ndarray | float,
 ) -> np.ndarray | float:
-    """Compute Eq. (1) Landsat-9 virtual 613 nm orange contra-band (Castagna et al., updated ACOLITE weights).
+    """Compute Eq. (1) Landsat-9 virtual 613 nm orange contra-band (Castagna et al., ACOLITE).
 
     rho_{w,613} = 2.2861 * rho_Pan - 0.9467 * rho_Green - 0.1989 * rho_Red
     """
@@ -76,8 +79,51 @@ def virtual_band_613_landsat9(
     return out
 
 
+def gram_schmidt_pansharpen(
+    multispectral_lowres: dict[str, np.ndarray],
+    pan_highres: np.ndarray,
+) -> dict[str, np.ndarray]:
+    """Gram-Schmidt adaptive pan-sharpening (e.g., Landsat-9 30 m -> 15 m per Niroumand-Jadidi [5]).
+
+    Parameters
+    ----------
+    multispectral_lowres:
+        Dict of band arrays upsampled/resampled onto the 2D high-res grid `(H_hi, W_hi)`.
+    pan_highres:
+        Co-registered panchromatic band with shape `(H_hi, W_hi)`.
+    """
+    pan = np.asarray(pan_highres, dtype=np.float64)
+    if pan.ndim != 2:
+        raise ValueError("pan_highres must be a 2D array (H_hi, W_hi)")
+    band_keys = list(multispectral_lowres.keys())
+    if not band_keys:
+        raise ValueError("multispectral_lowres must not be empty")
+
+    ms_stack = [np.asarray(multispectral_lowres[k], dtype=np.float64) for k in band_keys]
+    for arr in ms_stack:
+        if arr.shape != pan.shape:
+            raise ValueError(f"Each MS band must match pan_highres shape {pan.shape}, got {arr.shape}")
+
+    # Simulated low-resolution pan (GS component 1) + Gram-Schmidt gain injection
+    sim_pan = np.mean(np.stack(ms_stack, axis=0), axis=0)
+    pan_centered = pan - np.mean(pan)
+    sim_centered = sim_pan - np.mean(sim_pan)
+    sim_var = float(np.mean(sim_centered ** 2)) + 1e-12
+    pan_std = float(np.std(pan_centered)) + 1e-12
+    sim_std = float(np.std(sim_centered)) + 1e-12
+    pan_matched = (pan_centered * (sim_std / pan_std)) + np.mean(sim_pan)
+    detail = pan_matched - sim_pan
+
+    out: dict[str, np.ndarray] = {}
+    for k, ms in zip(band_keys, ms_stack):
+        ms_c = ms - np.mean(ms)
+        g_i = float(np.mean(ms_c * sim_centered)) / sim_var
+        out[k] = np.clip(ms + g_i * detail, 1e-4, 2.0)
+    return out
+
+
 def _resolve_band_dict(bands: dict[str, np.ndarray], sensor: SensorPipeline) -> dict[str, np.ndarray]:
-    """Normalize Sentinel-2 (10 m) or Landsat-9 (15/30 m) band keys cleanly without cross-sensor mixing."""
+    """Normalize Sentinel-2 (10 m) or Landsat-9 (15/30 m) band keys strictly without mixing pipelines."""
     if sensor not in ("sentinel2", "landsat9"):
         raise ValueError(f"Unsupported sensor pipeline {sensor!r}; expected 'sentinel2' or 'landsat9'")
 
@@ -135,7 +181,6 @@ def _resolve_band_dict(bands: dict[str, np.ndarray], sensor: SensorPipeline) -> 
                 resolved["yellow613"] = np.clip(np.asarray(bands[k], dtype=np.float64).ravel(), 1e-4, 2.0)
                 break
         else:
-            # Sentinel-2 has no panchromatic orange contra-band (distinct S2 calibration kept separate from L9)
             resolved["yellow613"] = np.clip(0.50 * resolved["green"] + 0.50 * resolved["red"], 1e-4, 2.0)
 
     lengths = {v.shape[0] for v in resolved.values()}
@@ -144,21 +189,24 @@ def _resolve_band_dict(bands: dict[str, np.ndarray], sensor: SensorPipeline) -> 
     return resolved
 
 
-def _local_focal_contrast(arr: np.ndarray, grid_shape: tuple[int, int] | None) -> np.ndarray | None:
-    """Compute zero-leakage 3x3 spatial local contrast on a 2D raster grid if shape is provided."""
+def _morphological_band_features(
+    arr: np.ndarray,
+    grid_shape: tuple[int, int] | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute true OTB-style spatial GSMO erosion, dilation (3x3) and MMSD multi-scale residual (5x5-3x3)."""
     if grid_shape is None:
-        return None
+        return arr.copy(), arr.copy(), np.zeros_like(arr)
     h, w = grid_shape
     if arr.size != h * w:
         raise ValueError(f"grid_shape={grid_shape} does not match sample count {arr.size}")
     img = arr.reshape(h, w)
-    padded = np.pad(img, 1, mode="edge")
-    acc = np.zeros_like(img)
-    for dy in range(3):
-        for dx in range(3):
-            acc += padded[dy : dy + h, dx : dx + w]
-    mean_3x3 = acc / 9.0
-    return (img - mean_3x3).ravel()
+    er1 = grey_erosion(img, size=(3, 3), mode="nearest")
+    di1 = grey_dilation(img, size=(3, 3), mode="nearest")
+    er2 = grey_erosion(img, size=(5, 5), mode="nearest")
+    di2 = grey_dilation(img, size=(5, 5), mode="nearest")
+    # Multi-scale Morphological Decomposition residual contrasting coarse vs fine local envelope
+    mmsd = ((di2 - er2) - (di1 - er1)).ravel()
+    return er1.ravel(), di1.ravel(), mmsd
 
 
 def build_53_features(
@@ -166,74 +214,48 @@ def build_53_features(
     sensor: SensorPipeline = "sentinel2",
     grid_shape: tuple[int, int] | None = None,
 ) -> tuple[np.ndarray, list[str]]:
-    """Build exact 53-feature matrix (raw, Eq. 1 613nm, Stumpf, MMSD, GSMO, curvature, contrast).
+    """Build exact 53 Paper [4] features: 6 log bands + 29 ratios + 12 GSMO + 6 MMSD.
 
-    Separates Sentinel-2 (10 m) and Landsat-9 (30 m) band conventions and prevents target leakage.
+    Breakdown (6 + 29 + 12 + 6 = 53):
+      - 6 log reflectance bands: log(1000 * rho_i) across the 6 canonical VNIR bands
+      - 29 band ratios: 15 Stumpf log-ratio pairs C(6,2) + 14 normalized-difference ratios
+      - 12 Gray-Scale Morphological Operations (GSMO): 3x3 grey erosion & dilation on 6 bands
+      - 6 Morphological Multi-Scale Decomposition (MMSD) residuals: 5x5 minus 3x3 span on 6 bands
     """
     b = _resolve_band_dict(bands, sensor=sensor)
     n_samples = b["blue"].shape[0]
     cols: list[np.ndarray] = []
     names: list[str] = []
 
-    # 1. Raw VNIR bands (6 features)
-    for name in _BASE_ORDER:
-        cols.append(b[name])
-        names.append(f"{sensor}_raw_{name}")
-
-    # 2. Stumpf log-ratio pairs C(6,2) = 15 features
+    # 1. 6 Log-transformed reflectance bands
     scale_factor = 1000.0
     logs = {name: np.log(np.maximum(scale_factor * b[name], 1.05)) for name in _BASE_ORDER}
-    stumpf_map: dict[tuple[str, str], np.ndarray] = {}
-    for b_i, b_j in combinations(_BASE_ORDER, 2):
-        ratio = logs[b_i] / logs[b_j]
-        stumpf_map[(b_i, b_j)] = ratio
-        cols.append(ratio)
-        names.append(f"stumpf_{b_i}_{b_j}")
-
-    # 3. MMSD normalized difference matrix C(6,2) = 15 features
-    for b_i, b_j in combinations(_BASE_ORDER, 2):
-        cols.append((b[b_i] - b[b_j]) / (b[b_i] + b[b_j]))
-        names.append(f"mmsd_{b_i}_{b_j}")
-
-    # 4. GSMO spectral mixture fractions (6 features)
-    total_vnir = sum(b[name] for name in _BASE_ORDER)
     for name in _BASE_ORDER:
-        cols.append(b[name] / total_vnir)
-        names.append(f"gsmo_frac_{name}")
+        cols.append(logs[name])
+        names.append(f"{sensor}_log_{name}")
 
-    # 5. Spectral curvature & water-optics indices (4 features)
-    cols.append(b["blue"] - 0.5 * (b["coastal"] + b["green"]))
-    names.append("curv_coastal_blue_green")
-    cols.append(b["green"] - 0.5 * (b["blue"] + b["red"]))
-    names.append("curv_blue_green_red")
-    cols.append(b["red"] / b["nir"])
-    names.append("ratio_red_nir")
-    cols.append(b["blue"] - b["green"])
-    names.append("diff_blue_green")
+    # 2. 29 Band ratios (15 Stumpf log-ratios + 14 normalized-difference spectral ratios)
+    for b_i, b_j in combinations(_BASE_ORDER, 2):
+        cols.append(logs[b_i] / logs[b_j])
+        names.append(f"stumpf_{b_i}_{b_j}")
+    nd_pairs = list(combinations(_BASE_ORDER, 2))[:-1]  # 14 pairs -> 15 + 14 = 29 ratios
+    for b_i, b_j in nd_pairs:
+        cols.append((b[b_i] - b[b_j]) / (b[b_i] + b[b_j]))
+        names.append(f"nd_ratio_{b_i}_{b_j}")
 
-    # 6. Summary, higher-order Stumpf terms & local contrast (7 features -> total 53)
-    vis_stack = np.vstack([b["coastal"], b["blue"], b["green"], b["yellow613"], b["red"]])
-    vis_mean = np.mean(vis_stack, axis=0)
-    vis_std = np.std(vis_stack, axis=0)
-    vis_span = np.max(vis_stack, axis=0) - np.min(vis_stack, axis=0)
-
-    cols.append(vis_mean)
-    names.append("vis_mean")
-    cols.append(vis_std)
-    names.append("vis_std")
-    cols.append(vis_span)
-    names.append("vis_span")
-    cols.append(stumpf_map[("blue", "green")] ** 2)
-    names.append("stumpf_blue_green_sq")
-    cols.append(stumpf_map[("coastal", "green")] ** 2)
-    names.append("stumpf_coastal_green_sq")
-
-    local_blue = _local_focal_contrast(b["blue"], grid_shape)
-    local_green = _local_focal_contrast(b["green"], grid_shape)
-    cols.append(local_blue if local_blue is not None else (b["blue"] - vis_mean))
-    names.append("spatial_contrast_blue")
-    cols.append(local_green if local_green is not None else (b["green"] - vis_mean))
-    names.append("spatial_contrast_green")
+    # 3. 12 Gray-Scale Morphological Operations (GSMO: 6 erosions + 6 dilations) & 6 MMSD layers
+    mmsd_cols: list[np.ndarray] = []
+    mmsd_names: list[str] = []
+    for name in _BASE_ORDER:
+        er, di, mmsd = _morphological_band_features(b[name], grid_shape)
+        cols.append(er)
+        names.append(f"gsmo_erode_{name}")
+        cols.append(di)
+        names.append(f"gsmo_dilate_{name}")
+        mmsd_cols.append(mmsd)
+        mmsd_names.append(f"mmsd_span_{name}")
+    cols.extend(mmsd_cols)
+    names.extend(mmsd_names)
 
     matrix = np.column_stack(cols) if n_samples > 0 else np.empty((0, 53), dtype=np.float64)
     assert matrix.shape[1] == 53 and len(names) == 53, f"Expected 53 features, got {matrix.shape[1]}"
@@ -260,9 +282,7 @@ def make_spatial_block_folds(
     iy = np.clip(np.digitize(xy[:, 1], y_edges) - 1, 0, gy - 1)
     block_ids = ix * gy + iy
 
-    unique_blocks = np.unique(block_ids)
-    if unique_blocks.size < n_splits:
-        # Fallback to spatially sorted contiguous blocks along major variance axis
+    if np.unique(block_ids).size < n_splits:
         proj = xy @ np.array([1.0, 0.37])
         order = np.argsort(proj)
         block_ids = np.empty(n_samples, dtype=int)
@@ -281,26 +301,42 @@ def optimize_lgbm_pso(
     n_particles: int = 5,
     n_iters: int = 5,
     inner_splits: int = 3,
+    target_selected_features: int = 30,
     random_state: int = 42,
 ) -> PSOResult:
-    """Tune LightGBM hyperparameters with deterministic PSO strictly on training data."""
+    """Jointly optimize LightGBM hyperparameters & PSO feature selection strictly on training fold.
+
+    Ranks training features by fold-internal LightGBM gain importance and optimizes `k_top`
+    (around Tran et al. [4]'s ~30/53 selected features) alongside tree hyperparameters.
+    """
     rng = np.random.default_rng(random_state)
-    n_samples = x_train.shape[0]
+    n_samples, n_feats = x_train.shape
     if xy_train is not None and n_samples >= inner_splits * 3:
         folds = make_spatial_block_folds(xy_train, n_splits=inner_splits, grid_bins=(3, 2))
     else:
         idx = np.arange(n_samples)
         folds = [(np.delete(idx, chunk), chunk) for chunk in np.array_split(idx, inner_splits)]
 
-    # Continuous particle vector: [max_depth, num_leaves, learning_rate, n_estimators, min_child_samples, colsample]
-    low = np.array([3.0, 10.0, 0.04, 80.0, 2.0, 0.65], dtype=np.float64)
-    high = np.array([7.0, 48.0, 0.18, 260.0, 12.0, 1.0], dtype=np.float64)
+    # Rank features using ONLY x_train / y_train (zero test-fold leakage)
+    probe = LGBMRegressor(
+        n_estimators=80, max_depth=5, num_leaves=24, learning_rate=0.08, random_state=random_state, verbosity=-1, n_jobs=1
+    )
+    probe.fit(x_train, y_train)
+    ranked_cols = np.argsort(probe.feature_importances_)[::-1]
+    min_k = min(max(12, target_selected_features - 10), n_feats)
+    max_k = min(max(target_selected_features + 10, min_k), n_feats)
+
+    # Vector: [max_depth, num_leaves, learning_rate, n_estimators, min_child_samples, colsample, k_features]
+    low = np.array([3.0, 10.0, 0.04, 80.0, 2.0, 0.65, float(min_k)], dtype=np.float64)
+    high = np.array([7.0, 48.0, 0.18, 260.0, 12.0, 1.0, float(max_k)], dtype=np.float64)
 
     pos = rng.uniform(low, high, size=(n_particles, len(low)))
     vel = np.zeros_like(pos)
 
-    def decode(vec: np.ndarray) -> dict[str, float | int]:
-        return {
+    def decode(vec: np.ndarray) -> tuple[dict[str, float | int], np.ndarray]:
+        k_sel = int(np.clip(round(vec[6]), min_k, n_feats))
+        sel_idx = np.sort(ranked_cols[:k_sel])
+        params: dict[str, float | int] = {
             "max_depth": int(round(vec[0])),
             "num_leaves": int(np.clip(round(vec[1]), 6, 2 ** int(round(vec[0])))),
             "learning_rate": float(round(vec[2], 4)),
@@ -313,14 +349,15 @@ def optimize_lgbm_pso(
             "verbosity": -1,
             "n_jobs": 1,
         }
+        return params, sel_idx
 
     def evaluate_vec(vec: np.ndarray) -> float:
-        params = decode(vec)
+        params, sel_idx = decode(vec)
         rmses: list[float] = []
         for tr_i, va_i in folds:
             model = LGBMRegressor(**params)
-            model.fit(x_train[tr_i], y_train[tr_i])
-            pred = model.predict(x_train[va_i])
+            model.fit(x_train[tr_i][:, sel_idx], y_train[tr_i])
+            pred = model.predict(x_train[va_i][:, sel_idx])
             rmses.append(float(np.sqrt(mean_squared_error(y_train[va_i], pred))))
         return float(np.mean(rmses))
 
@@ -349,8 +386,10 @@ def optimize_lgbm_pso(
                     gbest_pos = pos[i].copy()
         history.append(gbest_score)
 
+    best_params, best_sel = decode(gbest_pos)
     return PSOResult(
-        best_params=decode(gbest_pos),
+        best_params=best_params,
+        selected_feature_indices=tuple(int(i) for i in best_sel.tolist()),
         best_inner_rmse_m=gbest_score,
         history_best_rmse=history,
     )
@@ -362,7 +401,6 @@ def _bootstrap_rmse_ci95(
     n_boot: int = 1000,
     seed: int = 42,
 ) -> tuple[float, float]:
-    """Compute non-parametric 95% bootstrap confidence interval on OOF RMSE."""
     rng = np.random.default_rng(seed)
     n = y_true.shape[0]
     sq_err = (y_true - y_pred) ** 2
@@ -375,7 +413,6 @@ def _bootstrap_rmse_ci95(
 
 
 def _depth_slice_rmses(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
-    """Compute RMSE across operational coastal depth strata."""
     bins = [("0-2m", 0.0, 2.0), ("2-5m", 2.0, 5.0), ("5-10m", 5.0, 10.0), (">10m", 10.0, 1e6)]
     out: dict[str, float] = {}
     for label, lo, hi in bins:
@@ -394,12 +431,10 @@ def compare_stage2_models(
     n_splits: int = 5,
     pso_particles: int = 5,
     pso_iters: int = 5,
+    swir_glint_features: np.ndarray | None = None,
     random_state: int = 42,
 ) -> ModelComparisonSummary:
-    """Compare Naive Mean, Stumpf Linear, Neural Net (MLP), and LGBM-PSO via Spatial Block CV.
-
-    All scalers and PSO hyperparameter searches fit strictly inside each training fold.
-    """
+    """Compare Naive Mean, Stumpf Linear, 2-Layer NN (with NIR/SWIR glint), and LGBM-PSO via Spatial CV."""
     x = np.asarray(features, dtype=np.float64)
     y = np.asarray(depth_m, dtype=np.float64).ravel()
     xy = np.asarray(xy_coords, dtype=np.float64)
@@ -407,6 +442,16 @@ def compare_stage2_models(
         raise ValueError("features, depth_m, and xy_coords must share sample count")
     if x.shape[1] != len(feature_names):
         raise ValueError("feature_names length must match features columns")
+
+    if swir_glint_features is not None:
+        swir_arr = np.asarray(swir_glint_features, dtype=np.float64)
+        if swir_arr.ndim == 1:
+            swir_arr = swir_arr[:, None]
+        if swir_arr.shape[0] != x.shape[0]:
+            raise ValueError("swir_glint_features row count must match features")
+        x_nn_full = np.hstack([x, swir_arr])
+    else:
+        x_nn_full = x
 
     folds = make_spatial_block_folds(xy, n_splits=n_splits)
     fold_ids = np.full(x.shape[0], -1, dtype=int)
@@ -425,23 +470,20 @@ def compare_stage2_models(
     }
 
     last_pso_params: dict[str, float | int] = {}
+    last_n_selected = x.shape[1]
     for tr_idx, va_idx in folds:
-        # Strict isolation assertion: no spatial point overlaps train vs val
         assert set(tr_idx.tolist()).isdisjoint(va_idx.tolist())
         x_tr, y_tr = x[tr_idx], y[tr_idx]
         x_va = x[va_idx]
 
-        # 1. Naive Mean baseline
         naive = DummyRegressor(strategy="mean")
         naive.fit(x_tr, y_tr)
         oof_preds["NaiveMean"][va_idx] = naive.predict(x_va)
 
-        # 2. Linear Stumpf Log-Ratio Ridge baseline (fit scaler strictly on train fold)
         stumpf_pipe = Pipeline([("scaler", StandardScaler()), ("ridge", Ridge(alpha=1.0))])
         stumpf_pipe.fit(x_tr[:, stumpf_bg_idx], y_tr)
         oof_preds["StumpfRidge"][va_idx] = stumpf_pipe.predict(x_va[:, stumpf_bg_idx])
 
-        # 3. Neural Net (2-layer MLPRegressor with fold-isolated StandardScaler)
         mlp_pipe = Pipeline(
             [
                 ("scaler", StandardScaler()),
@@ -458,10 +500,9 @@ def compare_stage2_models(
                 ),
             ]
         )
-        mlp_pipe.fit(x_tr, y_tr)
-        oof_preds["MLPRegressor"][va_idx] = mlp_pipe.predict(x_va)
+        mlp_pipe.fit(x_nn_full[tr_idx], y_tr)
+        oof_preds["MLPRegressor"][va_idx] = mlp_pipe.predict(x_nn_full[va_idx])
 
-        # 4. LGBM tuned with PSO strictly inside training fold
         pso_res = optimize_lgbm_pso(
             x_tr,
             y_tr,
@@ -469,12 +510,15 @@ def compare_stage2_models(
             n_particles=pso_particles,
             n_iters=pso_iters,
             inner_splits=3,
+            target_selected_features=30,
             random_state=random_state,
         )
         last_pso_params = pso_res.best_params
+        sel = list(pso_res.selected_feature_indices)
+        last_n_selected = len(sel)
         lgbm = LGBMRegressor(**pso_res.best_params)
-        lgbm.fit(x_tr, y_tr)
-        oof_preds["LGBM_PSO"][va_idx] = lgbm.predict(x_va)
+        lgbm.fit(x_tr[:, sel], y_tr)
+        oof_preds["LGBM_PSO"][va_idx] = lgbm.predict(x_va[:, sel])
 
     results: dict[str, ModelFoldMetrics] = {}
     for name, pred in oof_preds.items():
@@ -497,6 +541,7 @@ def compare_stage2_models(
         sensor=sensor,
         n_samples=int(x.shape[0]),
         n_features=int(x.shape[1]),
+        n_selected_features=last_n_selected,
         n_splits=n_splits,
         results=results,
         oof_predictions=oof_preds,

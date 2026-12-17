@@ -1,8 +1,12 @@
-"""Coppens (1981) sound velocity model and conductivity-to-salinity conversion."""
+"""Coppens (1981) sound velocity model, EC salinity conversion, and stratified cast integration."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Sequence
+
+PING2_MAX_OPERATING_TEMP_C = 30.0
+STRATIFIED_FLOW_DEPTH_M = 5.0
 
 
 @dataclass(frozen=True)
@@ -12,25 +16,37 @@ class EnvironmentalProbeReading:
     temperature_c: float
     ec_uS_cm: float
     depth_m: float = 0.0
+    enclosure_temp_c: float | None = None
 
     @property
     def salinity_psu(self) -> float:
         return ec_uS_cm_to_salinity_psu(self.ec_uS_cm, self.temperature_c)
 
+    @property
+    def ping2_thermal_exceeded(self) -> bool:
+        """Flag when water or canister temperature exceeds Ping2 0..30 C rated envelope."""
+        t_check = max(
+            self.temperature_c,
+            self.enclosure_temp_c if self.enclosure_temp_c is not None else self.temperature_c,
+        )
+        return t_check > PING2_MAX_OPERATING_TEMP_C
+
+
+@dataclass(frozen=True)
+class SoundSpeedCastPoint:
+    """Single depth sample from a periodic vertical CTD/EC cast in stratified (>5 m) flow."""
+
+    depth_m: float
+    temperature_c: float
+    salinity_psu: float
+
 
 def ec_uS_cm_to_salinity_psu(ec_uS_cm: float, temperature_c: float = 25.0) -> float:
-    """Convert electrical conductivity (uS/cm) to practical salinity (PSU).
-
-    Uses linear temperature compensation to 25 C (2%/C) followed by standard
-    UNESCO PSS-78 polynomial approximation valid from freshwater (<0.1 PSU)
-    through full-strength seawater (~35-42 PSU).
-    """
+    """Convert electrical conductivity (uS/cm) to practical salinity (PSU)."""
     ec = max(0.0, float(ec_uS_cm))
     if ec <= 0.0:
         return 0.0
-    # Compensate raw conductivity to 25 C reference
     ec_25 = ec / (1.0 + 0.02 * (float(temperature_c) - 25.0))
-    # Seawater S=35 PSU @ 15 C -> C(35,15)=42.914 mS/cm -> @ 25 C = 53.087 mS/cm = 53087 uS/cm
     r25 = ec_25 / 53087.0
     if r25 < 1e-5:
         return 0.0
@@ -79,3 +95,45 @@ def coppens_sound_speed_mm_s(
 ) -> int:
     """Return Coppens speed of sound rounded to uint32 mm/s for Ping Protocol msg 1002."""
     return int(round(coppens_sound_speed_mps(temperature_c, salinity_psu, depth_m) * 1000.0))
+
+
+def harmonic_mean_sound_speed_mps(
+    cast_profile: Sequence[SoundSpeedCastPoint],
+    target_depth_m: float,
+) -> float:
+    """Compute travel-time harmonic mean sound speed across a stratified salt-wedge cast.
+
+    Surface EC probes are valid for well-mixed reaches (<5 m); deeper stratified salt-wedge
+    estuaries integrate layer slownesses dz / v(z) down to `target_depth_m`.
+    """
+    if not cast_profile:
+        raise ValueError("cast_profile must contain at least one depth sample")
+    pts = sorted(cast_profile, key=lambda p: p.depth_m)
+    z_max = max(float(target_depth_m), 1e-3)
+    if len(pts) == 1 or z_max <= pts[0].depth_m:
+        p0 = pts[0]
+        return coppens_sound_speed_mps(p0.temperature_c, p0.salinity_psu, depth_m=z_max * 0.5)
+
+    depths = [0.0] + [p.depth_m for p in pts]
+    speeds = [coppens_sound_speed_mps(pts[0].temperature_c, pts[0].salinity_psu, depth_m=0.0)]
+    speeds += [coppens_sound_speed_mps(p.temperature_c, p.salinity_psu, depth_m=p.depth_m) for p in pts]
+
+    total_time = 0.0
+    covered = 0.0
+    for i in range(len(depths) - 1):
+        z0, z1 = depths[i], min(depths[i + 1], z_max)
+        if z1 <= z0:
+            continue
+        dz = z1 - z0
+        v_mid = 0.5 * (speeds[i] + speeds[i + 1])
+        total_time += dz / v_mid
+        covered += dz
+        if depths[i + 1] >= z_max:
+            break
+
+    if covered < z_max:
+        dz = z_max - covered
+        total_time += dz / speeds[-1]
+        covered = z_max
+
+    return float(covered / total_time)

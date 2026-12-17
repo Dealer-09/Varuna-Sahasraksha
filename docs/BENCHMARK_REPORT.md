@@ -25,15 +25,15 @@ All preprocessing (`StandardScaler`) and PSO hyperparameter tuning ran strictly 
 |---|---:|---:|---:|---:|---:|
 | `NaiveMean` | 4.2494 | [3.9910, 4.4771] | 3.5462 | -0.2312 | 8.3289 |
 | `StumpfRidge` | 1.2167 | [1.1183, 1.3137] | 0.9406 | 0.8991 | 2.3848 |
-| `MLPRegressor` | 0.6300 | [0.5509, 0.7111] | 0.4219 | 0.9729 | 1.2348 |
-| `LGBM_PSO` | 0.6507 | [0.5689, 0.7374] | 0.4185 | 0.9711 | 1.2754 |
+| `MLPRegressor` | 0.7554 | [0.6670, 0.8411] | 0.5278 | 0.9611 | 1.4805 |
+| `LGBM_PSO` | 0.6654 | [0.5761, 0.7543] | 0.4322 | 0.9698 | 1.3041 |
 
-- **LGBM-PSO Depth-Slice RMSE:** 0-2m: 0.236 m, 2-5m: 0.212 m, 5-10m: 0.336 m, >10m: 1.313 m
-- **LGBM-PSO Final Fold Params:** `{'max_depth': 6, 'num_leaves': 41, 'learning_rate': 0.1021, 'n_estimators': 121, 'min_child_samples': 8, 'colsample_bytree': 0.672, 'subsample': 0.85, 'subsample_freq': 1, 'random_state': 42, 'verbosity': -1, 'n_jobs': 1}`
+- **LGBM-PSO Depth-Slice RMSE:** 0-2m: 0.219 m, 2-5m: 0.273 m, 5-10m: 0.344 m, >10m: 1.337 m
+- **LGBM-PSO Final Fold Params:** `{'max_depth': 4, 'num_leaves': 16, 'learning_rate': 0.1443, 'n_estimators': 254, 'min_child_samples': 5, 'colsample_bytree': 0.78, 'subsample': 0.85, 'subsample_freq': 1, 'random_state': 42, 'verbosity': -1, 'n_jobs': 1}`
 
 ## 4. Eq. (2) IHO S-44 Ed. 6.2.0 & India DST 2021 Compliance
-- **IHO Order 1a/1b:** `RMSE=0.651 m`, `LE95=1.275 m`, `mean TVU_max=0.509 m`, pointwise pass rate `77.2%`, `compliant=False`.
-- **IHO Order 2:** `RMSE=0.651 m`, `LE95=1.275 m`, `mean TVU_max=1.015 m`, pointwise pass rate `88.6%`, `compliant=False`.
+- **IHO Order 1a/1b:** `RMSE=0.665 m`, `LE95=1.304 m`, `mean TVU_max=0.509 m`, pointwise pass rate `77.5%`, `compliant=False`.
+- **IHO Order 2:** `RMSE=0.665 m`, `LE95=1.304 m`, `mean TVU_max=1.015 m`, pointwise pass rate `88.0%`, `compliant=False`.
 - **DST 2021 Compliance:** `compliant=True` (`EPSG:32643`, `EGM2008`, `GeoTIFF`, GNSS provenance logged).
 
 ![Stage II Spatial CV Comparison](figures/stage2_cv_comparison.png)

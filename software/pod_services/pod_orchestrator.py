@@ -14,8 +14,11 @@ from typing import Any
 
 from software.configs.registry import VarunaCardConfig, load_varuna_cards
 from software.marine_core.coppens_sound_speed import (
+    PING2_MAX_OPERATING_TEMP_C,
     EnvironmentalProbeReading,
+    SoundSpeedCastPoint,
     coppens_sound_speed_mm_s,
+    harmonic_mean_sound_speed_mps,
 )
 from software.marine_core.imu_rtk_fusion import FusedSounding, IMUAttitude, fuse_ping_imu_rtk
 from software.marine_core.ping2_driver import (
@@ -63,6 +66,7 @@ class VarunaPodOrchestrator:
     """Coordinates Varuna switched power domains (Avionics, Battery EPS, Visible PRU) and fusion."""
 
     BAT_LEVEL_LOW_MV = 6500
+    MAX_ENCLOSURE_TEMP_C = 45.0
 
     def __init__(self, l_ant_m: float = 0.500, mock_hw: bool = True) -> None:
         self.l_ant_m = float(l_ant_m)
@@ -72,6 +76,8 @@ class VarunaPodOrchestrator:
         self.watchdog = USVSafetyWatchdog(timeout_s=2.0)
         self.vbatt_pack1_mv: int = 7800
         self.vbatt_pack2_mv: int = 7800
+        self.enclosure_temp_c: float = 25.0
+        self.ping2_thermal_alert: bool = False
         self.enabled_domains: set[str] = {
             name for name, cfg in self.cards.items() if cfg.always_on
         }
@@ -100,10 +106,35 @@ class VarunaPodOrchestrator:
         self.save_state()
         return sorted(self.enabled_domains)
 
-    def build_ping2_calibration_command(self, env: EnvironmentalProbeReading) -> bytes:
-        """Generate Ping Protocol msg 1002 packet updated from TSYS01/EC reading."""
-        speed_mm_s = coppens_sound_speed_mm_s(env.temperature_c, env.salinity_psu, env.depth_m)
+    def build_ping2_calibration_command(
+        self,
+        env: EnvironmentalProbeReading,
+        sound_speed_cast: list[SoundSpeedCastPoint] | None = None,
+    ) -> bytes:
+        """Generate Ping Protocol msg 1002 packet updated from TSYS01/EC or vertical cast."""
+        if sound_speed_cast and env.depth_m > 5.0:
+            speed_mm_s = int(round(harmonic_mean_sound_speed_mps(sound_speed_cast, env.depth_m) * 1000.0))
+        else:
+            speed_mm_s = coppens_sound_speed_mm_s(env.temperature_c, env.salinity_psu, env.depth_m)
         return build_set_speed_of_sound_packet(speed_mm_s)
+
+    def check_thermal_budget(
+        self,
+        water_temp_c: float,
+        enclosure_temp_c: float,
+    ) -> bool:
+        """Monitor 0..30 C Ping2 rating and 45 C internal enclosure ceiling."""
+        self.enclosure_temp_c = float(enclosure_temp_c)
+        self.ping2_thermal_alert = (
+            float(water_temp_c) > PING2_MAX_OPERATING_TEMP_C
+            or self.enclosure_temp_c > PING2_MAX_OPERATING_TEMP_C
+        )
+        if self.enclosure_temp_c >= self.MAX_ENCLOSURE_TEMP_C:
+            self.watchdog.disarm()
+            self.state = VarunaPodState.STANDBY
+            self.save_state()
+            return False
+        return True
 
     def process_survey_epoch(
         self,
@@ -112,11 +143,21 @@ class VarunaPodOrchestrator:
         env: EnvironmentalProbeReading,
         rtk: RTKEpoch,
         telemetry_ok: bool = True,
+        sound_speed_cast: list[SoundSpeedCastPoint] | None = None,
     ) -> FusedSounding:
         """Fuse one Ping2/BMI270/Coppens/ZED-F9P epoch and tick 2 s safety watchdog."""
-        if telemetry_ok and self.state == VarunaPodState.SURVEY_ACTIVE:
+        enc_t = env.enclosure_temp_c if env.enclosure_temp_c is not None else self.enclosure_temp_c
+        thermal_safe = self.check_thermal_budget(env.temperature_c, enc_t)
+        if telemetry_ok and thermal_safe and self.state == VarunaPodState.SURVEY_ACTIVE:
             self.watchdog.feed_heartbeat(armed=True)
-        return fuse_ping_imu_rtk(ping, imu, env, rtk, l_ant_m=self.l_ant_m)
+        return fuse_ping_imu_rtk(
+            ping,
+            imu,
+            env,
+            rtk,
+            l_ant_m=self.l_ant_m,
+            sound_speed_cast=sound_speed_cast,
+        )
 
     def save_state(self) -> None:
         self.fram.write_state(

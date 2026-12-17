@@ -4,10 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from typing import Sequence
 
 from software.marine_core.coppens_sound_speed import (
+    PING2_MAX_OPERATING_TEMP_C,
+    STRATIFIED_FLOW_DEPTH_M,
     EnvironmentalProbeReading,
+    SoundSpeedCastPoint,
     coppens_sound_speed_mps,
+    harmonic_mean_sound_speed_mps,
 )
 from software.marine_core.ping2_driver import PingProfilePacket
 from software.marine_core.rtk_f9p import RTKEpoch
@@ -26,7 +31,7 @@ class IMUAttitude:
 
 @dataclass(frozen=True)
 class FusedSounding:
-    """Fully georeferenced and calibrated acoustic sounding."""
+    """Fully georeferenced and calibrated acoustic sounding with safety/QA diagnostics."""
 
     accepted: bool
     rejection_reason: str | None
@@ -39,6 +44,9 @@ class FusedSounding:
     roll_deg: float
     pitch_deg: float
     fluid_mud_flag: bool
+    thermal_warning: bool = False
+    thermal_message: str | None = None
+    stratified_cast_recommended: bool = False
 
 
 def compute_vertical_depth(
@@ -48,11 +56,7 @@ def compute_vertical_depth(
     pitch_deg: float,
     max_tilt_deg: float = MAX_VALID_TILT_DEG,
 ) -> tuple[bool, float | None, str | None]:
-    """Compute Eq. (5) tilt- and sound-speed-corrected vertical water depth.
-
-    d_vert = d_raw * [v_sound(T, S, D) / 1500] * cos(phi) * cos(theta),
-    rejecting any sounding where |roll| > 15 deg or |pitch| > 15 deg.
-    """
+    """Compute Eq. (5) tilt- and sound-speed-corrected vertical water depth."""
     if abs(roll_deg) > max_tilt_deg or abs(pitch_deg) > max_tilt_deg:
         return False, None, f"TILT_EXCEEDED_15DEG (roll={roll_deg:.2f}, pitch={pitch_deg:.2f})"
     if d_raw_m <= 0.0:
@@ -73,10 +77,24 @@ def fuse_ping_imu_rtk(
     rtk: RTKEpoch,
     l_ant_m: float = 0.500,
     require_rtk_fixed: bool = True,
+    sound_speed_cast: Sequence[SoundSpeedCastPoint] | None = None,
 ) -> FusedSounding:
-    """Apply Eqs. (5)-(6) to fuse Ping2 + BMI270 + Coppens + ZED-F9P RTK height."""
+    """Apply Eqs. (5)-(6) with thermal (>30 C) & stratified (>5 m) cast checks."""
     d_raw_m = ping.distance_mm / 1000.0
-    v_sound = coppens_sound_speed_mps(env.temperature_c, env.salinity_psu, depth_m=d_raw_m * 0.5)
+    if sound_speed_cast and d_raw_m > STRATIFIED_FLOW_DEPTH_M:
+        v_sound = harmonic_mean_sound_speed_mps(sound_speed_cast, d_raw_m)
+        cast_needed = False
+    else:
+        v_sound = coppens_sound_speed_mps(env.temperature_c, env.salinity_psu, depth_m=d_raw_m * 0.5)
+        cast_needed = d_raw_m > STRATIFIED_FLOW_DEPTH_M and not sound_speed_cast
+
+    thermal_warn = env.ping2_thermal_exceeded
+    thermal_msg = (
+        f"PING2_TEMP_EXCEEDED_30C (water={env.temperature_c:.1f}C, enc={env.enclosure_temp_c})"
+        if thermal_warn
+        else None
+    )
+
     ok_tilt, d_vert, reason = compute_vertical_depth(d_raw_m, v_sound, imu.roll_deg, imu.pitch_deg)
     if not ok_tilt or d_vert is None:
         return FusedSounding(
@@ -91,6 +109,9 @@ def fuse_ping_imu_rtk(
             roll_deg=imu.roll_deg,
             pitch_deg=imu.pitch_deg,
             fluid_mud_flag=ping.fluid_mud_flag,
+            thermal_warning=thermal_warn,
+            thermal_message=thermal_msg,
+            stratified_cast_recommended=cast_needed,
         )
     if require_rtk_fixed and not rtk.is_rtk_fixed:
         return FusedSounding(
@@ -105,8 +126,10 @@ def fuse_ping_imu_rtk(
             roll_deg=imu.roll_deg,
             pitch_deg=imu.pitch_deg,
             fluid_mud_flag=ping.fluid_mud_flag,
+            thermal_warning=thermal_warn,
+            thermal_message=thermal_msg,
+            stratified_cast_recommended=cast_needed,
         )
-    # Eq. (6): Z_bed = Z_RTK - L_ant - d_vert
     z_bed = float(rtk.orthometric_height_m) - float(l_ant_m) - d_vert
     return FusedSounding(
         accepted=True,
@@ -120,4 +143,7 @@ def fuse_ping_imu_rtk(
         roll_deg=imu.roll_deg,
         pitch_deg=imu.pitch_deg,
         fluid_mud_flag=ping.fluid_mud_flag,
+        thermal_warning=thermal_warn,
+        thermal_message=thermal_msg,
+        stratified_cast_recommended=cast_needed,
     )
