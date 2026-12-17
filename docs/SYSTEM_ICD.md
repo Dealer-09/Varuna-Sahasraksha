@@ -1,11 +1,10 @@
 # Varuna Sahasraksha — System Interface Control Document (ICD)
 
-## 1. Design Principle: Terrestrial / Marine Adaptation
+## 1. Modular Marine Avionics & Sensing Architecture
 
-Varuna Sahasraksha packages a sealed `1U` (`100 × 100 × 113.5 mm`) aluminum card-cage avionics core inside an `IP67` marine canister (`153 mm ID`, `163 mm OD`), dropping all spaceflight subsystems and retaining only aquatic/bathymetric sensing primitives:
+Varuna Sahasraksha packages a sealed `1U` (`100 × 100 × 113.5 mm`) aluminum card-cage avionics core inside an `IP67` marine canister (`153 mm ID`, `163 mm OD`), uniting five purpose-built electronic modules around blind-mate backplane interconnects and isolated power supervision:
 
-- **Kept & Adapted:** `OSD3358-1G` Linux avionics (`varuna-main-avionics`) + `FM24CL64B` F-RAM + `TLV1704` watchdog, dual `CAN1`/`CAN2`, smart `MAX7310`/`MAX4211` power-domain eFuses, `MCXN947` + `MAX17205G` + `TPS25983` + `LTC4412` dual `2S1P 18650` BMS (`varuna-battery-eps`), `AR0134` global-shutter optical PRU camera (`varuna-ar0134-camera`) + `BMI270` IMU (`varuna-visible-pru-imu`), and the custom 4-layer [varuna-backplane](../hardware/varuna-backplane).
-- **Removed:** Space UHF/L-band RF transceivers, burnwire/antenna deployers, vacuum Kapton battery heaters, flight inhibit switches, reaction wheels/magnetorquers, space L1 GPS (replaced by `u-blox ZED-F9P` dual-band RTK), and star-catalog astrometry.
+- **Core Subsystems:** `OSD3358-1G` Linux avionics (`varuna-main-avionics`) with `FM24CL64B` F-RAM (non-volatile brownout-safe depth/state retention) and `TLV1704` watchdog, dual `CAN1`/`CAN2`, smart `MAX7310`/`MAX4211` power-domain eFuses (isolating stalled field probes), `MCXN947` + `MAX17205G` + `TPS25983` + `LTC4412` dual `2S1P 18650` BMS (`varuna-battery-eps`), `AR0134` global-shutter optical PRU camera (`varuna-ar0134-camera`) + `BMI270` IMU (`varuna-visible-pru-imu`), `u-blox ZED-F9P` dual-band RTK rover, and the custom 4-layer [varuna-backplane](../hardware/varuna-backplane).
 
 ---
 
@@ -38,7 +37,7 @@ Defined in [software/configs/varuna_cards.csv](../software/configs/varuna_cards.
 | Subsystem | Node ID | Domain Addr | Processor | Varuna Role |
 | :--- | :--- | :--- | :--- | :--- |
 | `main_avionics` | `0x01` | `0x00` | `OSD3358-1G` | Central logger, Regime Router, sonar-RTK fusion, power-domain master |
-| `battery_eps` | `0x04` | `0x18` (always-on) | `MCXN947` | Dual `2S1P 18650` BMS + `VBUS` distribution (no vacuum heater) |
+| `battery_eps` | `0x04` | `0x18` (always-on) | `MCXN947` | Dual `2S1P 18650` BMS + `VBUS` distribution (`6.0–8.4 V`, `R56` arming link) |
 | `visible_pru_imu` | `0x2C` | `0x1C` | `OSD3358-512M` | `AR0134` PRU optical capture + `BMI270` IMU (`cos phi cos theta`) |
 | `marine_payload` | `0x34` | `0x19` | Avionics Bridge | `Ping2` 100 m sonar (`J8`), `TSYS01`+EC (`J9`), `ZED-F9P` (`J10`), USV 2 s cutoff (`J11`) |
 

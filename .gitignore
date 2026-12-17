@@ -53,7 +53,7 @@ cad/varuna_1u_core/1U_BackplanePCB.step
 
 # Heavy regenerated CAD meshes & Blender working files (master .FCStd & .png render stay tracked)
 cad/exports/
-cad/renders/*.blend
+**/*.blend
 cad/stage1a_bench_pod/*.STL
 cad/stage1a_bench_pod/*.stl
 

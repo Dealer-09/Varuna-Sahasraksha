@@ -1,9 +1,9 @@
 # Varuna Sahasraksha — Marine Battery-EPS Zephyr App (`battery_marine`)
 
-Heater-free CANopen Node `0x04` BMS polling application for [varuna-battery-eps](../../hardware/varuna-battery-eps) (`nucleo_f091rc` / STM32F091RC).
+Marine CANopen Node `0x04` BMS polling application for [varuna-battery-eps](../../hardware/varuna-battery-eps) (`nucleo_f091rc` / STM32F091RC).
 
-## Marine Modifications
-- **No Heater Control:** `CONFIG_VARUNA_MARINE_NO_HEATER=y` enforces heater-free compilation matching the stripped `varuna-battery-eps` hardware and `R56` (`0R_BATT_ARM`) jumper.
+## Key Firmware Settings
+- **Ambient Marine Power Profile:** `CONFIG_VARUNA_MARINE_NO_HEATER=y` builds the ambient estuarine BMS configuration matching the dual-pack `varuna-battery-eps` carrier and `R56` (`0R_BATT_ARM`) arming link.
 - **BMS Telemetry & Cutoff Alignment:** Retains CANopenNode v4 PDO mapping (`board_sensors_init` / `board_sensors_fill_od`) and matches `BAT_LEVEL_LOW_MV = 6500` in [pod_orchestrator.py](../../software/pod_services/pod_orchestrator.py).
 
 ## Build Status Note
