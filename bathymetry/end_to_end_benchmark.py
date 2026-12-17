@@ -199,7 +199,7 @@ def run_benchmark(repo_root: Path | None = None) -> Path:
     # 4. Stage II Clear-Water Spatial Block CV (Sentinel-2 10m pipeline, 53 features)
     bands, depth_true, xy, grid_shape = _generate_synthetic_reef_scene(n_grid=18, seed=42)
     x53, feat_names = build_53_features(bands, sensor="sentinel2", grid_shape=grid_shape)
-    l9_r613 = virtual_band_613_landsat9(0.082, 0.041)
+    l9_r613 = virtual_band_613_landsat9(0.068, 0.082, 0.041)
     cv_summary = compare_stage2_models(
         x53,
         feat_names,
@@ -327,7 +327,7 @@ def run_benchmark(repo_root: Path | None = None) -> Path:
             f"- **RIVeR LSPIV Continuity:** `est_depth={lspiv.estimated_depth_m:.2f} m` vs Ping2 `4.20 m` "
             f"(`rel_err={lspiv.relative_error * 100:.1f}%`, `consistent={lspiv.consistent}`)."
         ),
-        f"- **Eq. (1) Landsat-9 Virtual Band 613 nm Check:** `R_613(0.082, 0.041) = {l9_r613:.6f}`.",
+        f"- **Eq. (1) Landsat-9 Virtual Band 613 nm Check:** `rho_613(Pan=0.068, G=0.082, R=0.041) = {l9_r613:.6f}`.",
         "",
         "## 3. Stage II Spatial Block Cross-Validation (Sentinel-2 10 m, 53 Features, N=324, 5 Folds)",
         "All preprocessing (`StandardScaler`) and PSO hyperparameter tuning ran strictly inside each training fold (zero spatial leakage).",

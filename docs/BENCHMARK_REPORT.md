@@ -16,7 +16,7 @@ Generated strictly from verified executions (`bathymetry/end_to_end_benchmark.py
 - **Eq. (3) Snell SfM Glint Gate:** `2/3` accepted; high-glint pixel (`glint=0.62`) rejected (`glint_rejected=[False, False, True]`).
 - **Eq. (4) uBathy Dispersion:** shallow (`k=0.065`) -> `h=10.74 m` (`valid=True`); deep-water (`k=0.330`) -> `valid=False` (`Deep-water / breaking limit reached (omega^2/(g*k)=1.0012 >= 0.985)`).
 - **RIVeR LSPIV Continuity:** `est_depth=4.28 m` vs Ping2 `4.20 m` (`rel_err=1.9%`, `consistent=True`).
-- **Eq. (1) Landsat-9 Virtual Band 613 nm Check:** `R_613(0.082, 0.041) = 0.063140`.
+- **Eq. (1) Landsat-9 Virtual Band 613 nm Check:** `rho_613(Pan=0.068, G=0.082, R=0.041) = 0.069670`.
 
 ## 3. Stage II Spatial Block Cross-Validation (Sentinel-2 10 m, 53 Features, N=324, 5 Folds)
 All preprocessing (`StandardScaler`) and PSO hyperparameter tuning ran strictly inside each training fold (zero spatial leakage).

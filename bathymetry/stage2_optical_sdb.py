@@ -59,33 +59,45 @@ class ModelComparisonSummary:
 
 
 def virtual_band_613_landsat9(
-    r_561: np.ndarray | float,
-    r_654: np.ndarray | float,
+    rho_pan: np.ndarray | float,
+    rho_green: np.ndarray | float,
+    rho_red: np.ndarray | float,
 ) -> np.ndarray | float:
-    """Compute Eq. (1) Landsat-9 virtual 613 nm Coastal/Yellow band.
+    """Compute Eq. (1) Landsat-9 virtual 613 nm orange contra-band (Castagna et al., updated ACOLITE weights).
 
-    R_613 = 0.54 * R_561 + 0.46 * R_654
+    rho_{w,613} = 2.2861 * rho_Pan - 0.9467 * rho_Green - 0.1989 * rho_Red
     """
-    g = np.asarray(r_561, dtype=np.float64)
-    r = np.asarray(r_654, dtype=np.float64)
-    out = 0.54 * g + 0.46 * r
-    if np.ndim(r_561) == 0 and np.ndim(r_654) == 0:
+    p = np.asarray(rho_pan, dtype=np.float64)
+    g = np.asarray(rho_green, dtype=np.float64)
+    r = np.asarray(rho_red, dtype=np.float64)
+    out = 2.2861 * p - 0.9467 * g - 0.1989 * r
+    if np.ndim(rho_pan) == 0 and np.ndim(rho_green) == 0 and np.ndim(rho_red) == 0:
         return float(out.item())
     return out
 
 
 def _resolve_band_dict(bands: dict[str, np.ndarray], sensor: SensorPipeline) -> dict[str, np.ndarray]:
-    """Normalize Sentinel-2 (10 m) or Landsat-9 (30 m) band keys to the 6 canonical VNIR bands."""
+    """Normalize Sentinel-2 (10 m) or Landsat-9 (15/30 m) band keys cleanly without cross-sensor mixing."""
     if sensor not in ("sentinel2", "landsat9"):
         raise ValueError(f"Unsupported sensor pipeline {sensor!r}; expected 'sentinel2' or 'landsat9'")
 
-    aliases: dict[str, tuple[str, ...]] = {
-        "coastal": ("coastal", "B1", "B01", "b443"),
-        "blue": ("blue", "B2", "B02", "b490", "b482"),
-        "green": ("green", "B3", "B03", "b560", "b561"),
-        "red": ("red", "B4", "B04", "b665", "b654"),
-        "nir": ("nir", "B8", "B08", "B5", "B05", "b842", "b865"),
-    }
+    if sensor == "landsat9":
+        aliases: dict[str, tuple[str, ...]] = {
+            "coastal": ("coastal", "B1", "B01", "b443"),
+            "blue": ("blue", "B2", "B02", "b482", "b490"),
+            "green": ("green", "B3", "B03", "b561", "b560"),
+            "red": ("red", "B4", "B04", "b654", "b665"),
+            "nir": ("nir", "B5", "B05", "b865", "b842"),
+        }
+    else:
+        aliases = {
+            "coastal": ("coastal", "B1", "B01", "b443"),
+            "blue": ("blue", "B2", "B02", "b490", "b482"),
+            "green": ("green", "B3", "B03", "b560", "b561"),
+            "red": ("red", "B4", "B04", "b665", "b654"),
+            "nir": ("nir", "B8", "B08", "B8A", "b842", "b865"),
+        }
+
     resolved: dict[str, np.ndarray] = {}
     for canonical, keys in aliases.items():
         val = None
@@ -97,21 +109,33 @@ def _resolve_band_dict(bands: dict[str, np.ndarray], sensor: SensorPipeline) -> 
             raise KeyError(f"Missing {canonical!r} band for sensor={sensor!r}; tried keys {keys}")
         resolved[canonical] = np.clip(val, 1e-4, 2.0)
 
-    # Landsat-9 always derives virtual 613 nm via Eq. (1); Sentinel-2 keeps native S2 band spacing
-    # or uses explicit B5_red_edge/yellow613 proxy without mixing L9 coefficients into S2 calibration.
     if sensor == "landsat9":
-        resolved["yellow613"] = np.clip(
-            np.asarray(virtual_band_613_landsat9(resolved["green"], resolved["red"]), dtype=np.float64),
-            1e-4,
-            2.0,
-        )
+        pan_arr = None
+        for k in ("pan", "Pan", "B8", "B08"):
+            if k in bands:
+                pan_arr = np.clip(np.asarray(bands[k], dtype=np.float64).ravel(), 1e-4, 2.0)
+                break
+        if pan_arr is not None:
+            resolved["yellow613"] = np.clip(
+                np.asarray(
+                    virtual_band_613_landsat9(pan_arr, resolved["green"], resolved["red"]),
+                    dtype=np.float64,
+                ),
+                1e-4,
+                2.0,
+            )
+        elif "yellow613" in bands or "b613" in bands:
+            k_y = "yellow613" if "yellow613" in bands else "b613"
+            resolved["yellow613"] = np.clip(np.asarray(bands[k_y], dtype=np.float64).ravel(), 1e-4, 2.0)
+        else:
+            raise KeyError("Landsat-9 pipeline requires 'pan'/'B8' for Eq. (1) or precomputed 'yellow613'")
     else:
-        for k in ("yellow613", "red_edge", "B5", "B05", "b613", "b705"):
+        for k in ("yellow613", "red_edge", "B5", "B05", "b705", "b613"):
             if k in bands:
                 resolved["yellow613"] = np.clip(np.asarray(bands[k], dtype=np.float64).ravel(), 1e-4, 2.0)
                 break
         else:
-            # Sentinel-2 fallback linear blend (560 nm & 665 nm); distinct pipeline kept separate from L9
+            # Sentinel-2 has no panchromatic orange contra-band (distinct S2 calibration kept separate from L9)
             resolved["yellow613"] = np.clip(0.50 * resolved["green"] + 0.50 * resolved["red"], 1e-4, 2.0)
 
     lengths = {v.shape[0] for v in resolved.values()}

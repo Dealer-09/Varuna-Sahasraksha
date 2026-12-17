@@ -8,6 +8,7 @@ import numpy as np
 
 N_AIR = 1.000293
 N_WATER_FRESH = 1.333
+N_WATER_DIETRICH = 1.337
 N_WATER_MARINE = 1.338
 
 
@@ -23,27 +24,30 @@ class SnellCorrectionResult:
 
 
 def snell_refraction_depth(
-    z_app_m: np.ndarray | float,
-    incidence_angle_deg: np.ndarray | float,
-    n_water: float = N_WATER_MARINE,
+    h_a_m: np.ndarray | float,
+    viewing_angle_deg: np.ndarray | float,
+    n_water: float = N_WATER_DIETRICH,
     n_air: float = N_AIR,
 ) -> np.ndarray | float:
-    """Apply Eq. (3) pyBathySfM Snell refraction correction to apparent SfM depth.
+    """Apply Eq. (3) Dietrich pyBathySfM refraction correction to apparent SfM depth.
 
-    Z_corr = Z_app * (n_w * cos(theta_i)) / sqrt(n_w^2 - n_a^2 * sin^2(theta_i))
+    i_c = arcsin((n_air / n_water) * sin(r_c))
+    h_p,c = h_a * tan(r_c) / tan(i_c)   (with continuous nadir limit n_water / n_air at r_c = 0)
     """
-    z_arr = np.asarray(z_app_m, dtype=np.float64)
-    theta_rad = np.deg2rad(np.asarray(incidence_angle_deg, dtype=np.float64))
-    cos_i = np.cos(theta_rad)
-    sin_i = np.sin(theta_rad)
-    denom_sq = (n_water ** 2) - (n_air ** 2) * (sin_i ** 2)
-    if np.any(denom_sq <= 0.0):
-        raise ValueError("Invalid air/water refractive index geometry")
-    factor = (n_water * cos_i) / np.sqrt(denom_sq)
-    z_corr = z_arr * factor
-    if np.ndim(z_app_m) == 0 and np.ndim(incidence_angle_deg) == 0:
-        return float(z_corr.item())
-    return z_corr
+    h_arr = np.asarray(h_a_m, dtype=np.float64)
+    r_c = np.deg2rad(np.asarray(viewing_angle_deg, dtype=np.float64))
+    sin_ic = (n_air / n_water) * np.sin(r_c)
+    if np.any(np.abs(sin_ic) >= 1.0):
+        raise ValueError("Total internal reflection / invalid air-water viewing angle")
+    i_c = np.arcsin(sin_ic)
+    small = np.abs(r_c) < 1e-8
+    safe_r = np.where(small, 1.0, r_c)
+    safe_i = np.where(small, 1.0, i_c)
+    factor = np.where(small, n_water / n_air, np.tan(safe_r) / np.tan(safe_i))
+    h_corr = h_arr * factor
+    if np.ndim(h_a_m) == 0 and np.ndim(viewing_angle_deg) == 0:
+        return float(h_corr.item())
+    return h_corr
 
 
 def apply_snell_sfm_correction(
@@ -53,7 +57,7 @@ def apply_snell_sfm_correction(
     max_glint_index: float = 0.35,
     max_incidence_deg: float = 45.0,
     max_sigma_snell_m: float = 0.35,
-    n_water: float = N_WATER_MARINE,
+    n_water: float = N_WATER_DIETRICH,
 ) -> SnellCorrectionResult:
     """Correct apparent SfM depths and gate pixels failing surface-glint uncertainty criteria."""
     z_arr = np.asarray(z_app_m, dtype=np.float64)

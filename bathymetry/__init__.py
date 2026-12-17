@@ -18,6 +18,7 @@ from bathymetry.regime_router import (
 )
 from bathymetry.snell_sfm import (
     N_AIR,
+    N_WATER_DIETRICH,
     N_WATER_FRESH,
     N_WATER_MARINE,
     SnellCorrectionResult,
@@ -54,6 +55,7 @@ __all__ = [
     "ModelComparisonSummary",
     "NISARInundationResult",
     "N_AIR",
+    "N_WATER_DIETRICH",
     "N_WATER_FRESH",
     "N_WATER_MARINE",
     "PSOResult",
