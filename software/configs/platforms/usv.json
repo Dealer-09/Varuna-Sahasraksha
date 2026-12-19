@@ -1,0 +1,8 @@
+{
+  "platform": "usv",
+  "l_ant_m": 0.932,
+  "assembly_file": "cad/varuna_usv_scout/Varuna_TwinPontoon_USV.SLDASM",
+  "measurement_basis": "CAD vertical span from ZED-F9P dome (+0.690 m) to Ping2 transducer face (-0.242 m); coaxial dX=0, dZ=0",
+  "phase_center_verified": false,
+  "notes": "Preliminary CAD lever arm (top of dome to transducer face); update after measuring true GNSS APC offset."
+}

@@ -18,22 +18,22 @@ Generated strictly from verified executions (`bathymetry/end_to_end_benchmark.py
 - **RIVeR LSPIV Continuity:** `est_depth=4.28 m` vs Ping2 `4.20 m` (`rel_err=1.9%`, `consistent=True`).
 - **Eq. (1) Landsat-9 Virtual Band 613 nm Check:** `rho_613(Pan=0.068, G=0.082, R=0.041) = 0.069670`.
 
-## 3. Stage II Spatial Block Cross-Validation (Sentinel-2 10 m, 53 Features, N=324, 5 Folds)
-All preprocessing (`StandardScaler`) and PSO hyperparameter tuning ran strictly inside each training fold (zero spatial leakage).
+## 3. Stage II Spatial Block Cross-Validation (Synthetic Sentinel-2 10 m Spacing, 170×170 m, 53 Features, N=324, 5 Contiguous Folds)
+Preprocessing (`StandardScaler`), contiguous 1-component spatial stripe folds, and fold-internal feature ranking + PSO hyperparameter tuning run strictly inside each training split (zero outer or inner leakage).
 
 | Model | OOF RMSE (m) | 95% Bootstrap CI (m) | OOF MAE (m) | OOF R2 | LE95 (m) |
 |---|---:|---:|---:|---:|---:|
-| `NaiveMean` | 4.2494 | [3.9910, 4.4771] | 3.5462 | -0.2312 | 8.3289 |
-| `StumpfRidge` | 1.2167 | [1.1183, 1.3137] | 0.9406 | 0.8991 | 2.3848 |
-| `MLPRegressor` | 0.7554 | [0.6670, 0.8411] | 0.5278 | 0.9611 | 1.4805 |
-| `LGBM_PSO` | 0.6654 | [0.5761, 0.7543] | 0.4322 | 0.9698 | 1.3041 |
+| `NaiveMean` | 4.4206 | [4.1766, 4.6431] | 3.8047 | -0.3324 | 8.6643 |
+| `StumpfRidge` | 0.9787 | [0.9098, 1.0454] | 0.8057 | 0.9347 | 1.9183 |
+| `MLPRegressor` | 0.4544 | [0.4123, 0.4980] | 0.3429 | 0.9859 | 0.8906 |
+| `LGBM_PSO` | 0.4075 | [0.3541, 0.4620] | 0.2780 | 0.9887 | 0.7986 |
 
-- **LGBM-PSO Depth-Slice RMSE:** 0-2m: 0.219 m, 2-5m: 0.273 m, 5-10m: 0.344 m, >10m: 1.337 m
-- **LGBM-PSO Final Fold Params:** `{'max_depth': 4, 'num_leaves': 16, 'learning_rate': 0.1443, 'n_estimators': 254, 'min_child_samples': 5, 'colsample_bytree': 0.78, 'subsample': 0.85, 'subsample_freq': 1, 'random_state': 42, 'verbosity': -1, 'n_jobs': 1}`
+- **LGBM-PSO Depth-Slice RMSE:** 0-2m: 0.120 m, 2-5m: 0.185 m, 5-10m: 0.336 m, >10m: 0.724 m
+- **LGBM-PSO Final Fold Params:** `{'max_depth': 4, 'num_leaves': 16, 'learning_rate': 0.1609, 'n_estimators': 229, 'min_child_samples': 5, 'colsample_bytree': 0.818, 'subsample': 0.85, 'subsample_freq': 1, 'random_state': 42, 'verbosity': -1, 'n_jobs': 1}`
 
 ## 4. Eq. (2) IHO S-44 Ed. 6.2.0 & India DST 2021 Compliance
-- **IHO Order 1a/1b:** `RMSE=0.665 m`, `LE95=1.304 m`, `mean TVU_max=0.509 m`, pointwise pass rate `77.5%`, `compliant=False`.
-- **IHO Order 2:** `RMSE=0.665 m`, `LE95=1.304 m`, `mean TVU_max=1.015 m`, pointwise pass rate `88.0%`, `compliant=False`.
+- **IHO Order 1a/1b:** `RMSE=0.407 m`, `LE95=0.799 m`, `mean TVU_max=0.509 m`, pointwise pass rate `84.9%`, `compliant=False`.
+- **IHO Order 2:** `RMSE=0.407 m`, `LE95=0.799 m`, `mean TVU_max=1.015 m`, pointwise pass rate `96.0%`, `compliant=True`.
 - **DST 2021 Compliance:** `compliant=True` (`EPSG:32643`, `EGM2008`, `GeoTIFF`, GNSS provenance logged).
 
 ![Stage II Spatial CV Comparison](figures/stage2_cv_comparison.png)

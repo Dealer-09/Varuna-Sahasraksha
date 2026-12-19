@@ -19,7 +19,8 @@ from sklearn.preprocessing import StandardScaler
 
 SensorPipeline = Literal["sentinel2", "landsat9"]
 
-_BASE_ORDER = ("coastal", "blue", "green", "yellow613", "red", "nir")
+_LANDSAT9_BAND_ORDER = ("coastal", "blue", "green", "yellow613", "red", "nir")
+_SENTINEL2_BAND_ORDER = ("coastal", "blue", "green", "red_edge", "red", "nir")
 
 
 @dataclass(frozen=True)
@@ -176,12 +177,16 @@ def _resolve_band_dict(bands: dict[str, np.ndarray], sensor: SensorPipeline) -> 
         else:
             raise KeyError("Landsat-9 pipeline requires 'pan'/'B8' for Eq. (1) or precomputed 'yellow613'")
     else:
-        for k in ("yellow613", "red_edge", "B5", "B05", "b705", "b613"):
+        # Sentinel-2 uses native 705 nm red-edge (B5/B05); never aliases or synthesizes L9 yellow613.
+        for k in ("red_edge", "B5", "B05", "b705"):
             if k in bands:
-                resolved["yellow613"] = np.clip(np.asarray(bands[k], dtype=np.float64).ravel(), 1e-4, 2.0)
+                resolved["red_edge"] = np.clip(np.asarray(bands[k], dtype=np.float64).ravel(), 1e-4, 2.0)
                 break
         else:
-            resolved["yellow613"] = np.clip(0.50 * resolved["green"] + 0.50 * resolved["red"], 1e-4, 2.0)
+            raise KeyError(
+                "Sentinel-2 pipeline requires native 'red_edge'/'B5'/'b705' band; "
+                "cannot substitute or synthesize Landsat-9 yellow613."
+            )
 
     lengths = {v.shape[0] for v in resolved.values()}
     if len(lengths) != 1:
@@ -223,22 +228,23 @@ def build_53_features(
       - 6 Morphological Multi-Scale Decomposition (MMSD) residuals: 5x5 minus 3x3 span on 6 bands
     """
     b = _resolve_band_dict(bands, sensor=sensor)
+    band_order = _LANDSAT9_BAND_ORDER if sensor == "landsat9" else _SENTINEL2_BAND_ORDER
     n_samples = b["blue"].shape[0]
     cols: list[np.ndarray] = []
     names: list[str] = []
 
     # 1. 6 Log-transformed reflectance bands
     scale_factor = 1000.0
-    logs = {name: np.log(np.maximum(scale_factor * b[name], 1.05)) for name in _BASE_ORDER}
-    for name in _BASE_ORDER:
+    logs = {name: np.log(np.maximum(scale_factor * b[name], 1.05)) for name in band_order}
+    for name in band_order:
         cols.append(logs[name])
         names.append(f"{sensor}_log_{name}")
 
     # 2. 29 Band ratios (15 Stumpf log-ratios + 14 normalized-difference spectral ratios)
-    for b_i, b_j in combinations(_BASE_ORDER, 2):
+    for b_i, b_j in combinations(band_order, 2):
         cols.append(logs[b_i] / logs[b_j])
         names.append(f"stumpf_{b_i}_{b_j}")
-    nd_pairs = list(combinations(_BASE_ORDER, 2))[:-1]  # 14 pairs -> 15 + 14 = 29 ratios
+    nd_pairs = list(combinations(band_order, 2))[:-1]  # 14 pairs -> 15 + 14 = 29 ratios
     for b_i, b_j in nd_pairs:
         cols.append((b[b_i] - b[b_j]) / (b[b_i] + b[b_j]))
         names.append(f"nd_ratio_{b_i}_{b_j}")
@@ -246,7 +252,7 @@ def build_53_features(
     # 3. 12 Gray-Scale Morphological Operations (GSMO: 6 erosions + 6 dilations) & 6 MMSD layers
     mmsd_cols: list[np.ndarray] = []
     mmsd_names: list[str] = []
-    for name in _BASE_ORDER:
+    for name in band_order:
         er, di, mmsd = _morphological_band_features(b[name], grid_shape)
         cols.append(er)
         names.append(f"gsmo_erode_{name}")
@@ -265,9 +271,15 @@ def build_53_features(
 def make_spatial_block_folds(
     xy_coords: np.ndarray,
     n_splits: int = 5,
-    grid_bins: tuple[int, int] = (4, 4),
+    grid_bins: tuple[int, int] | None = None,
 ) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Create spatially contiguous GroupKFold splits preventing autocorrelation leakage."""
+    """Create strictly contiguous 1-component spatial stripe folds preventing leakage.
+
+    Splits along the dominant coordinate span (X or Y) into `n_splits` adjacent
+    non-overlapping bands using unique coordinate levels so every validation fold
+    forms a single contiguous region (`disconnected_components == 1`).
+    """
+    _ = grid_bins  # retained for backwards-compatible signature
     xy = np.asarray(xy_coords, dtype=np.float64)
     if xy.ndim != 2 or xy.shape[1] != 2:
         raise ValueError("xy_coords must have shape (N, 2)")
@@ -275,23 +287,31 @@ def make_spatial_block_folds(
     if n_samples < n_splits:
         raise ValueError(f"Need at least {n_splits} samples, got {n_samples}")
 
-    gx, gy = grid_bins
-    x_edges = np.linspace(float(np.min(xy[:, 0])), float(np.max(xy[:, 0])) + 1e-9, gx + 1)
-    y_edges = np.linspace(float(np.min(xy[:, 1])), float(np.max(xy[:, 1])) + 1e-9, gy + 1)
-    ix = np.clip(np.digitize(xy[:, 0], x_edges) - 1, 0, gx - 1)
-    iy = np.clip(np.digitize(xy[:, 1], y_edges) - 1, 0, gy - 1)
-    block_ids = ix * gy + iy
+    span_x = float(np.max(xy[:, 0]) - np.min(xy[:, 0]))
+    span_y = float(np.max(xy[:, 1]) - np.min(xy[:, 1]))
+    axis = 0 if span_x >= span_y else 1
+    coord = xy[:, axis]
 
-    if np.unique(block_ids).size < n_splits:
-        proj = xy @ np.array([1.0, 0.37])
-        order = np.argsort(proj)
+    uniq = np.unique(coord)
+    if uniq.size >= n_splits:
+        # Group unique column/row coordinates into n_splits contiguous slices
+        fold_of_coord: dict[float, int] = {}
+        for f_idx, chunk in enumerate(np.array_split(uniq, n_splits)):
+            for val in chunk:
+                fold_of_coord[float(val)] = f_idx
+        block_ids = np.array([fold_of_coord[float(v)] for v in coord], dtype=int)
+    else:
+        order = np.argsort(coord, kind="mergesort")
         block_ids = np.empty(n_samples, dtype=int)
         for rank, idx in enumerate(order):
             block_ids[idx] = (rank * n_splits) // n_samples
 
     gkf = GroupKFold(n_splits=n_splits)
     dummy_x = np.zeros((n_samples, 1), dtype=np.float64)
-    return [(tr, va) for tr, va in gkf.split(dummy_x, groups=block_ids)]
+    folds = [(tr, va) for tr, va in gkf.split(dummy_x, groups=block_ids)]
+    # Sort folds deterministically by spatial position along the split axis
+    folds.sort(key=lambda pair: float(np.mean(coord[pair[1]])))
+    return folds
 
 
 def optimize_lgbm_pso(
@@ -304,25 +324,35 @@ def optimize_lgbm_pso(
     target_selected_features: int = 30,
     random_state: int = 42,
 ) -> PSOResult:
-    """Jointly optimize LightGBM hyperparameters & PSO feature selection strictly on training fold.
+    """Jointly optimize LightGBM hyperparameters & PSO feature selection inside training fold.
 
-    Ranks training features by fold-internal LightGBM gain importance and optimizes `k_top`
-    (around Tran et al. [4]'s ~30/53 selected features) alongside tree hyperparameters.
+    Feature importance ranking is computed strictly inside each inner CV training split
+    (eliminating inner-validation ranking leakage); final selected features are ranked on
+    the full outer training fold after PSO converges on `(hyperparameters, k_top)`.
     """
     rng = np.random.default_rng(random_state)
     n_samples, n_feats = x_train.shape
     if xy_train is not None and n_samples >= inner_splits * 3:
-        folds = make_spatial_block_folds(xy_train, n_splits=inner_splits, grid_bins=(3, 2))
+        folds = make_spatial_block_folds(xy_train, n_splits=inner_splits)
     else:
         idx = np.arange(n_samples)
         folds = [(np.delete(idx, chunk), chunk) for chunk in np.array_split(idx, inner_splits)]
 
-    # Rank features using ONLY x_train / y_train (zero test-fold leakage)
-    probe = LGBMRegressor(
-        n_estimators=80, max_depth=5, num_leaves=24, learning_rate=0.08, random_state=random_state, verbosity=-1, n_jobs=1
-    )
-    probe.fit(x_train, y_train)
-    ranked_cols = np.argsort(probe.feature_importances_)[::-1]
+    def _rank_features(xf: np.ndarray, yf: np.ndarray) -> np.ndarray:
+        probe = LGBMRegressor(
+            n_estimators=80,
+            max_depth=5,
+            num_leaves=24,
+            learning_rate=0.08,
+            random_state=random_state,
+            verbosity=-1,
+            n_jobs=1,
+        )
+        probe.fit(xf, yf)
+        return np.argsort(probe.feature_importances_)[::-1]
+
+    # Rank strictly inside each inner training split (zero inner-CV leakage)
+    inner_rankings = [_rank_features(x_train[tr_i], y_train[tr_i]) for tr_i, _ in folds]
     min_k = min(max(12, target_selected_features - 10), n_feats)
     max_k = min(max(target_selected_features + 10, min_k), n_feats)
 
@@ -333,7 +363,7 @@ def optimize_lgbm_pso(
     pos = rng.uniform(low, high, size=(n_particles, len(low)))
     vel = np.zeros_like(pos)
 
-    def decode(vec: np.ndarray) -> tuple[dict[str, float | int], np.ndarray]:
+    def decode(vec: np.ndarray, ranked_cols: np.ndarray) -> tuple[dict[str, float | int], np.ndarray]:
         k_sel = int(np.clip(round(vec[6]), min_k, n_feats))
         sel_idx = np.sort(ranked_cols[:k_sel])
         params: dict[str, float | int] = {
@@ -352,9 +382,9 @@ def optimize_lgbm_pso(
         return params, sel_idx
 
     def evaluate_vec(vec: np.ndarray) -> float:
-        params, sel_idx = decode(vec)
         rmses: list[float] = []
-        for tr_i, va_i in folds:
+        for (tr_i, va_i), ranked_i in zip(folds, inner_rankings):
+            params, sel_idx = decode(vec, ranked_i)
             model = LGBMRegressor(**params)
             model.fit(x_train[tr_i][:, sel_idx], y_train[tr_i])
             pred = model.predict(x_train[va_i][:, sel_idx])
@@ -386,7 +416,9 @@ def optimize_lgbm_pso(
                     gbest_pos = pos[i].copy()
         history.append(gbest_score)
 
-    best_params, best_sel = decode(gbest_pos)
+    # Final ranking strictly on outer x_train / y_train after PSO selects (params, k_top)
+    full_train_rank = _rank_features(x_train, y_train)
+    best_params, best_sel = decode(gbest_pos, full_train_rank)
     return PSOResult(
         best_params=best_params,
         selected_feature_indices=tuple(int(i) for i in best_sel.tolist()),

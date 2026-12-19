@@ -16437,7 +16437,7 @@
 	)
 	(symbol
 		(lib_id "74xGxx:74LVC2G34")
-		(at 78.74 170.18 180)
+		(at 81.28 170.18 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)

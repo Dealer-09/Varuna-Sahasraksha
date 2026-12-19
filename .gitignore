@@ -12,7 +12,6 @@ dist/
 .ruff_cache/
 .coverage
 htmlcov/
-tests/
 
 # Editor / OS junk
 .vscode/

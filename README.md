@@ -58,7 +58,7 @@ Before running any inversion, [regime_router.py](bathymetry/regime_router.py) co
 
 ## 3. Modular IP67 Hardware & CAD Architecture
 
-All avionics fit inside a `1U` aluminum card cage (`100 × 100 × 113.5 mm`, `10.0 mm` slot pitch) inside a custom **IP67 anodized aluminum marine canister** (`153 mm ID`, `163 mm OD`, `184 mm` bolted flanges) with `Ø49.6 × 5 mm` borosilicate optical viewport and `4× M10` wet-mateable bulkhead penetrators, transferring cleanly across tabletop testing, the guided-drift twin-pontoon USV, and the clamp-on ferry rig.
+All avionics fit inside a `1U` aluminum card cage (`100 × 100 mm` nominal card footprint, `10.0 mm` slot pitch; **`106 × 106 × 113.5 mm`** outer cage) inside a custom **IP67-targeted anodized aluminum marine canister** (`153 mm ID`, `163 mm OD`, `184 mm` bolted flanges) with `Ø49.6 × 5 mm` borosilicate optical viewport and `4× M10` wet-mateable bulkhead penetrators, transferring cleanly across tabletop testing, the guided-drift twin-pontoon USV, and the clamp-on ferry rig.
 
 ### Native SolidWorks 2026 Vehicle & Mount Assemblies (`cad/`)
 
@@ -67,8 +67,8 @@ Adapted from external GLB reference concepts (`Varuna_ModelA_Scout.glb` & `Varun
 | Assembly Directory | Footprint, Mass & Coaxial Datum | Key Subsystems & Hardware Features |
 | :--- | :--- | :--- |
 | [varuna_1u_core](cad/varuna_1u_core) | `Ø184 × 524 mm` (`2.23 kg`, `15` parts) | Anodized IP67 canister, `1U` card cage + 5 KiCad PCBs, `Ø49.6 mm` optical viewport, `Varuna_Ferry_USV_Mount` 4-bolt flange, rigid `ZED-F9P` mast (`Varuna_1U_Marine_Assembly.SLDASM`). |
-| [varuna_usv_scout](cad/varuna_usv_scout) | `1.063 × 0.775 × 0.932 m` (`17.32 kg` CAD dry / `18.95 kg` loaded, `L_ant = 0.932 m`, `91` components) | Twin monolithic **`3.2 mm` sealed hollow HDPE** GLB-profiled pontoons (`32.29 L` hull / `34.33 L` total displacement), EPDM bow bumpers, `316L` tow eyes & skegs; **FEA-verified `PE High Density`** center deck plate & `Varuna_1U_Drop_Sleeve` (`Ø200 mm` OD) over `AR0134` optical bore; transverse clear **`Perspex` acrylic** `4-in` housing + `6061-T6` `2.2 mm` tubes + `SiK` whip; **`-25 mm`-dropped** `2× T200` stern mounts (`+24.4 mm` estuary duct submergence) with forward `316L` `Varuna_Weed_Guard` intakes; `Varuna_Kickup_Hinge` + `68 × 22 × 330 mm` **woven carbon** `Varuna_USV_Sonar_Blade` (`Ping2` brass face, `TSYS01`, copper `EC`, & turbidity probe) + gold strobe `Varuna_Beacon_Lamp` (`Varuna_TwinPontoon_USV.SLDASM`). |
-| [varuna_ferry_mount](cad/varuna_ferry_mount) | `0.195 × 0.613 × 1.831 m` (`20.67 kg`, `L_ant = 1.831 m`, `43` components) | Heavy-duty `316L` over-gunwale C-clamp (`35–105 mm` timber rail) with dual `M16` T-handle jacking screws (`Varuna_Ferry_Clamp_Screw`), `6061-T6` bolted truss outrigger boom + vertical spine matching `Varuna_Ferry_USV_Mount`, coaxial lower offset arm + `Varuna_Kickup_Hinge` + `560 mm` woven-carbon `Varuna_Ferry_Sonar_Blade` (`Ping2`, `TSYS01`, `EC`, turbidity) clear of ferry hull bubble sweepdown (`Varuna_Ferry_Clamp_Assembly.SLDASM`). |
+| [varuna_usv_scout](cad/varuna_usv_scout) | `1.063 × 0.775 × 0.932 m` (`17.32 kg` CAD dry / `18.95 kg` loaded, `L_ant = 0.932 m` CAD span, `91` components) | Twin monolithic **`3.2 mm` sealed hollow HDPE** GLB-profiled pontoons (`32.29 L` hull / `34.33 L` total displacement), EPDM bow bumpers, `316L` tow eyes & skegs; **FEA-verified `PE High Density`** center deck plate & `Varuna_1U_Drop_Sleeve` (`Ø200 mm` OD) over `AR0134` optical bore; transverse clear **`Perspex` acrylic** `4-in` housing + `6061-T6` `2.2 mm` tubes + `SiK` whip; **`-25 mm`-dropped** `2× T200` stern mounts (`+24.4 mm` estuary duct submergence) with forward `316L` `Varuna_Weed_Guard` intakes; `Varuna_Kickup_Hinge` + `68 × 22 × 330 mm` `Varuna_USV_Sonar_Blade` (**FEA-validated `Al-6061-T6` baseline**; woven-carbon laminate option pending orthotropic FEA) + gold strobe `Varuna_Beacon_Lamp` (`Varuna_TwinPontoon_USV.SLDASM`). |
+| [varuna_ferry_mount](cad/varuna_ferry_mount) | `0.195 × 0.613 × 1.831 m` (`20.67 kg`, `L_ant = 1.831 m` CAD span, `43` components) | Heavy-duty `316L` over-gunwale C-clamp (`35–105 mm` timber rail) with dual `M16` T-handle jacking screws (`Varuna_Ferry_Clamp_Screw`), `6061-T6` bolted truss outrigger boom + vertical spine matching `Varuna_Ferry_USV_Mount`, coaxial lower offset arm + `Varuna_Kickup_Hinge` + `560 mm` `Varuna_Ferry_Sonar_Blade` (**`Al-6061-T6` validated baseline**; carbon option unvalidated) clear of ferry hull bubble sweepdown (`Varuna_Ferry_Clamp_Assembly.SLDASM`). |
 
 ### Naval Hydrostatics, CFD & 3D CalculiX FEA Validation ([cad/simulations](cad/simulations))
 
@@ -84,7 +84,7 @@ Adapted from external GLB reference concepts (`Varuna_ModelA_Scout.glb` & `Varun
 
 - **Archimedes Floatation & Intact Stability (Closed-Mesh 3D B-Rep Solver):** Diagnosed that naive solid-plug CAD hulls (`60.1 kg` vs `34.33 L` / `34.22 kg` max freshwater displacement) would sink; hollowing to `3.2 mm` HDPE pontoons + `Marine HDPE` deck/sleeve + acrylic `4-in` housing (`18.95 kg` loaded) floats cleanly at **`Y_wl = +3.7 mm` (`+2.3 mm` Hooghly brackish)** with **`44.6–45.8%` reserve buoyancy**, **`-0.97°` static trim**, **`170.3 mm` deck freeboard**, **`GM_T = 1.284 m`**, **`GM_L = 0.879 m`**, and positive **`GZ` (`max 211 mm`) past `70°` heel**. Dropping the `T200` strut by `25 mm` eliminates estuary duct-top surface aeration (`-0.6 mm` → **`+24.4 mm` submergence**).
 - **Resistance, Propulsion & 6-DOF Tidal-Drift:** Total ITTC-57 + wave + appendage drag at `1.0 m/s` is `6.93 N` (`50.2 W` system draw → **`4.42 h` / `15.91 km`** on `6S2P 21700` `222 Wh`); `2× T200` pairs achieve **`2.10 m/s` (`12 V`) / `2.45 m/s` (`16 V`) / `2.60 m/s` (`22.2 V`)**. In a `1.20 m/s` cross-current + `0.18 m @ 2.2 s` waves, the 6-DOF crabbed LOS transect holds **`|roll| <= 5.27°`**, **`|pitch| <= 3.89°`** (safely inside the `±15°` `BMI270` acoustic slant gate).
-- **3D Hydrodynamic CFD & CalculiX `C3D10` Structural FEA ([cad/simulations](cad/simulations)):** Interactive **FreeCAD 26.3** `.FCStd` post-processing models saved with `Surface` rainbow fields (`Speed_mps`, `Pressure_Pa`, `Cp_Coeff`, `Velocity_mps` in [CFD_USV_Hydrodynamics_Wake.FCStd](cad/simulations/CFD_USV_Hydrodynamics_Wake.FCStd) showing `+0.85` bow `Cp` and `1.92 m/s` Venturi speedup; and **`von Mises Stress`** across all 4 CalculiX quadratic `C3D10` solves — see [fea_structural_results.png](docs/figures/fea_structural_results.png)):
+- **3D Hydrodynamic Wake & CalculiX `C3D10` Structural FEA ([cad/simulations](cad/simulations), reproducible scripts in [simulations/](simulations)):** Interactive **FreeCAD 26.3** `.FCStd` post-processing models saved with `Surface` rainbow fields (`Speed_mps`, `Pressure_Pa`, `Cp_Coeff`, `Velocity_mps` in [CFD_USV_Hydrodynamics_Wake.FCStd](cad/simulations/CFD_USV_Hydrodynamics_Wake.FCStd) — *calibrated slender-body + viscous wake + actuator-disk model, not OpenFOAM/RANS*, showing `+0.85` bow `Cp` and `1.92 m/s` Venturi speedup; and **`von Mises Stress`** across all 4 CalculiX quadratic `C3D10` solves — see [fea_structural_results.png](docs/figures/fea_structural_results.png)):
 
 | FEA Model (FreeCAD `.FCStd` / CalculiX 2.23) | Material & Load Case | Mesh (`C3D10`) | Peak von Mises | Max Deflection | Factor of Safety |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -111,38 +111,38 @@ The sealed `1U` card cage houses a 5-board stack designed around industrial reli
 | Board Directory | Contents, Function & Electronic Design Rationale | Verification Status |
 | :--- | :--- | :--- |
 | [varuna-backplane](hardware/varuna-backplane) | **4-Layer `82.5 × 99.0 mm` Marine Carrier Backplane:** 7× 40-pin Samtec `SFM-120` blind-mate slots eliminate fragile internal wire harnesses inside the wet canister; `TPS560200` (`5 V`) + `AMS1117-3.3` local rails, dual terminated `CAN1`/`CAN2` (`120 Ω` `JP1`/`JP2`), `4.7 kΩ` I2C pull-ups, `100 kΩ` failsafe `USV_CUTOFF_N` pulldown, and 6 bottom JST-GH bulkhead ports (`J8 J_PING2`, `J9 J_TS_EC`, `J10 J_RTK_F9P`, `J11 J_USV_PIXHAWK`, `J12 J_PWR_SD`, `J13 J_DEBUG`). | `ERC 0E / 0W`, `DRC 0E / 24W`, `0` unrouted; JLCPCB pack in [varuna-backplane-JLCPCB.zip](hardware/varuna-backplane/copper-out/fab/varuna-backplane-JLCPCB.zip) (`24` BOM lines, `31` SMT placements). |
-| [varuna-main-avionics](hardware/varuna-main-avionics) | **Central Marine Compute & Supervision (`OSD3358-1G` Linux SiP, Node `0x01`):** Hosts an integrated AM335x ARM Cortex-A8 SiP, **`FM24CL64B` F-RAM** (instant brownout-safe depth/state retention on field power loss), **`TLV1704` hardware watchdog**, dual CAN transceivers, switched `MAX7310`/`MAX4211` power-domain eFuses (isolating stalled probes without rebooting Linux), and 6 clean bulkhead nets (`PING2_TX/RX`, `F9P_TX/RX`, `SENS_SDA/SCL`) without high-power onboard RF front-ends to keep the acoustic/GNSS noise floor clean. | `0` unrouted, `0` parity; `DRC 7E/49W` & `ERC 5E/98W` (inherited footprint/symbol library differences only). |
+| [varuna-main-avionics](hardware/varuna-main-avionics) | **Central Marine Compute & Supervision (`OSD3358-1G` Linux SiP, Node `0x01`):** Hosts an integrated AM335x ARM Cortex-A8 SiP, **`FM24CL64B` F-RAM** (instant brownout-safe depth/state retention), **`TLV1704` hardware watchdog**, dual CAN transceivers, switched `MAX7310`/`MAX4211` power-domain eFuses, and 6 clean bulkhead nets (`PING2_TX/RX`, `F9P_TX/RX`, `SENS_SDA/SCL`) without high-power onboard RF front-ends. **Fixed `U42` (`74LVC2G34`) direction:** `RTK_PPS_IO` now feeds `U42.1 (1A IN)` via `R91` -> `U42.6 (1Y OUT)` -> `OSD3358 PIN8-GPIO`. | `0` unrouted, `0` parity; `DRC 5E/48W` (`5` inherited `lib_footprint_mismatch`, `0` clearance). |
 | [varuna-battery-eps](hardware/varuna-battery-eps) | **Dual `2S1P 18650` Smart Power Distribution (`MCXN947`, Node `0x04`):** Combines redundant **`LTC4412` ideal diodes**, **`MAX17205G` pack fuel gauges**, and **`TPS25983` electronic fuses** to deliver regulated `6.0–8.4 V VBUS` across the backplane with clean thermal headroom in ambient tropical water (`10–35 °C`) and a compact `R56` (`0R_BATT_ARM`) arming link for single-step field activation. | `0` unrouted, `0` parity; `DRC 2E/28W` (`PCB1/J2`, `R90/Q40` courtyards), `ERC 2E/2W` (shared net names). |
 | [varuna-visible-pru-imu](hardware/varuna-visible-pru-imu) | **Deterministic Optical & Attitude Carrier (`OSD3358-512M` + `BMI270`, Node `0x2C`):** Dual `200 MHz` PRU microcontrollers perform hardware parallel pixel DMA from the `AR0134` camera with microsecond jitter while logging `BMI270` roll/pitch synchronously for `cos φ cos θ` sonar slant correction (`<= 15°` wave-tilt gate) and glint-screened `pyBathySfM`/`uBathy` frames. | `DRC 0E / 16W`, `0` unrouted, `0` parity. |
 | [varuna-ar0134-camera](hardware/varuna-ar0134-camera) | **`1.2 MP` Global-Shutter `AR0134` Sensor Board (`31.5 × 13.6 mm`):** Mounted directly behind the lower borosilicate optical viewport; global-shutter capture prevents rolling-shutter distortion across surface waves and rippled clear-water riverbeds (`DRC 0E / 0W`). | `ERC 0E / 30W`, `DRC 0E / 0W`, `0` unrouted, `0` parity. |
 
 ### Marine Acoustic Calibration & Safety Equations
-- **Coppens (1981) & Stratified Salt-Wedge Casts ([coppens_sound_speed.py](software/marine_core/coppens_sound_speed.py), [ping2_driver.py](software/marine_core/ping2_driver.py)):** Computes $v_{\text{sound}}(T, S, D)$ across $0\text{–}35^\circ\text{C}$ and $0\text{–}45\text{ PSU}$, recommends/integrates travel-time **harmonic-mean sound-speed casts** (`harmonic_mean_sound_speed_mps`) in stratified reaches deeper than `5.0 m`, flags `Ping2` `> 30 °C` thermal exceedances (`PING2_MAX_OPERATING_TEMP_C = 30.0`), and dispatches `Ping Protocol` message `1002`.
-- **Vertical & Bed Elevation Fusion (`Eq. 5`–`6`, [imu_rtk_fusion.py](software/marine_core/imu_rtk_fusion.py)):**
-  $$d_{\text{vert}} = d_{\text{raw}} \cdot \frac{v_{\text{sound}}(T, S, D)}{1500} \cdot \cos\phi\cos\theta \quad (|\phi|, |\theta| \le 15^\circ), \qquad Z_{\text{bed}} = Z_{\text{RTK}} - L_{\text{ant}} - d_{\text{vert}}$$
-- **2 s Thruster & Thermal Safety Watchdogs ([usv_safety_cutoff.py](software/marine_core/usv_safety_cutoff.py), [pod_orchestrator.py](software/pod_services/pod_orchestrator.py)):** Clamps ESC PWM to `1500 µs` neutral if shore/base telemetry age exceeds `2.0 s`, and auto-disarms to `STANDBY` if internal canister temperature reaches `45.0 °C` (`MAX_ENCLOSURE_TEMP_C`).
+- **Coppens (1981) & Stratified Salt-Wedge Casts — Single-Pass Scaling ([coppens_sound_speed.py](software/marine_core/coppens_sound_speed.py), [ping2_driver.py](software/marine_core/ping2_driver.py)):** Computes $v_{\text{sound}}(T, S, D)$ across $0\text{–}35^\circ\text{C}$ and $0\text{–}45\text{ PSU}$, recommends/integrates travel-time **harmonic-mean sound-speed casts** beyond `5.0 m`, **rejects soundings & inhibits `Ping2` TX above `30 °C`** (`PING2_MAX_OPERATING_TEMP_C = 30.0`), rejects broadened **fluid-mud** echoes by default (`reject_fluid_mud=True`), and tracks `sonar_sound_speed_is_nominal` so `Ping Protocol msg 1002` is never double-corrected.
+- **Vertical & Bed Elevation Fusion (`Eq. 5`–`6`, [imu_rtk_fusion.py](software/marine_core/imu_rtk_fusion.py), [platforms/](software/configs/platforms)):**
+  $$d_{\text{vert}} = d_{\text{raw}} \cdot \alpha_v \cdot \cos\phi\cos\theta \quad (|\phi|, |\theta| \le 15^\circ,\ \alpha_v \in \{v_{\text{sound}}/1500,\ 1.0\}), \qquad Z_{\text{bed}} = Z_{\text{RTK}} - L_{\text{ant}} - d_{\text{vert}}$$
+- **2 s Thruster & Thermal Safety Watchdogs ([usv_safety_cutoff.py](software/marine_core/usv_safety_cutoff.py), [pod_orchestrator.py](software/pod_services/pod_orchestrator.py)):** Background monitor thread + caller evaluation clamp ESC PWM to `1500 µs` neutral past `2.0 s` telemetry loss (back with an external hardware deadman + Pixhawk `FS_GCS_TIMEOUT` before field trials), while `>= 45.0 °C` internal canister temperature disarms to `STANDBY`.
 
 ---
 
 ## 4. Verification & Benchmark Results
 
-All modules were exercised after the final update using `uv run pytest -v` (**13/13 tests passed**) and `uv run python -m bathymetry.end_to_end_benchmark` (full report in [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md)).
+All modules were exercised after the final update using `uv run pytest -v` (**13/13 tests passed** — `tests/` is now tracked in Git!) and `uv run python -m bathymetry.end_to_end_benchmark` (full report in [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md)).
 
 <p align="center">
   <img src="docs/figures/stage2_cv_comparison.png" alt="Stage II 5-Fold Spatial Block CV Model Comparison vs IHO S-44" width="90%"/>
 </p>
 
-### Stage II 5-Fold Spatial Block Cross-Validation (Sentinel-2 `10 m`, `53` Features, `N = 324` Synthetic Coastal Scene)
-Preprocessing (`StandardScaler`) and `PSO` hyperparameter search ran strictly inside each training fold (zero spatial leakage):
+### Stage II 5-Fold Contiguous Spatial Block CV (Synthetic Sentinel-2 `10 m` Spacing, `170 × 170 m`, Native `red_edge`, `53` Features, `N = 324`)
+Preprocessing (`StandardScaler`), strictly contiguous 1-component stripe folds, and fold-internal feature ranking + `PSO` tuning ran strictly inside each training split (zero outer or inner leakage):
 
 | Model | OOF RMSE (m) | 95% Bootstrap CI (m) | OOF MAE (m) | OOF R² | LE95 (m) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `NaiveMean` (Baseline) | `4.2494` | `[3.9910, 4.4771]` | `3.5462` | `-0.2312` | `8.3289` |
-| `StumpfRidge` (Linear Log-Ratio) | `1.2167` | `[1.1183, 1.3137]` | `0.9406` | `0.8991` | `2.3848` |
-| `MLPRegressor` (2-Layer NN) | `0.7554` | `[0.6670, 0.8411]` | `0.5278` | `0.9611` | `1.4805` |
-| `LGBM_PSO` (`53` Features + PSO) | **`0.6654`** | `[0.5761, 0.7543]` | **`0.4322`** | `0.9698` | `1.3041` |
+| `NaiveMean` (Baseline) | `4.4206` | `[4.1766, 4.6431]` | `3.8047` | `-0.3324` | `8.6643` |
+| `StumpfRidge` (Linear Log-Ratio) | `0.9787` | `[0.9098, 1.0454]` | `0.8057` | `0.9347` | `1.9183` |
+| `MLPRegressor` (2-Layer NN) | `0.4544` | `[0.4123, 0.4980]` | `0.3429` | `0.9859` | `0.8906` |
+| `LGBM_PSO` (`53` Features + PSO) | **`0.4075`** | `[0.3541, 0.4620]` | **`0.2780`** | `0.9887` | `0.7986` |
 
-- **LGBM-PSO Depth Strata:** `0–2 m`: `0.219 m`, `2–5 m`: `0.273 m`, `5–10 m`: `0.344 m`, `>10 m`: `1.337 m` (confirming optical extinction past `10 m` and why acoustic sonar / `Stage III` fusion is required below `10 m`).
+- **LGBM-PSO Depth Strata & IHO S-44 Gate:** `0–2 m`: `0.120 m`, `2–5 m`: `0.185 m`, `5–10 m`: `0.336 m`, `>10 m`: `0.724 m` — **Order 1a/1b: `84.9%` pass (`compliant=False`)**, **Order 2: `96.0%` pass (`compliant=True`)**, confirming optical extinction past `10 m` requires acoustic sonar fusion.
 - **Stage 1A / Core Telemetry Checks:**
   - CPL glare scan converged to minimum glare `0.040` at `60°` (`1167 µs` PWM); turbid 850 nm frame blocked optical acceptance (`optical_valid=False`).
   - Coppens sound speed at `26.5 °C`, `48,500 µS/cm` (`30.62 PSU`), `6.0 m` depth computed `1533.29 m/s` (`1533293 mm/s`), round-tripped via Ping2 `msg 1002`.
@@ -205,12 +205,12 @@ Varuna-Sahasraksha/
 | Subsystem | Role & Key Components | Est. Cost (INR) |
 | :--- | :--- | :---: |
 | **Stage 1A Bench Pod** | `1U` frame, RPi 5 (4 GB), RGB + CPL servo, `850 nm` NoIR gate, `MPU6050`, `VL53L1X` ToF | `10,950` |
-| **Custom PCBs & Seal (Stage 1B)** | 5 adapted KiCad 10 boards + IP67 anodized canister & `Ø49.6 × 5 mm` optical viewport | In-Lab CAD |
+| **Custom PCBs, Canister & CNC (Stage 1B)** | 5 KiCad 10 boards + IP67-targeted canister, `Ø49.6 × 5 mm` viewport, `Al-6061` blade/mounts | Pending vendor quotes |
 | **Sonar + Environmental Probes** | Blue Robotics `Ping2` (`100 m`, `115 kHz`) + `TSYS01`/`TMP119` + EC salinity sensor | `1,07,693` |
 | **Thrusters & Marine Drive** | `2× T200` thrusters + ESCs + 4-in enclosure | `79,255` |
-| **Hull & Flight Controller** | `90 cm` PVC catamaran hull, `Pixhawk 6C`, SiK telemetry, `6S2P` battery pack | `46,500` |
+| **Hull & Flight Controller** | Baseline legacy `90 cm` PVC quote (**to be re-quoted for `1.063 m` `3.2 mm` HDPE twin-pontoon CAD**), `Pixhawk 6C`, SiK telemetry, `6S2P` pack | `46,500` *(legacy)* |
 | **Dual-Band RTK Pair** | `u-blox ZED-F9P` rover + fixed shore jetty base station | `28,000` |
-| **Total Prototype System** | End-to-end bench + USV/ferry acoustic-RTK platform | **`₹2,72,398`** |
+| **Preliminary Subtotal (Excl. Custom Fabrication)** | Legacy baseline before HDPE hull, CNC mounts & 5-PCB fab quotes | **`₹2,72,398` *(prelim.)*** |
 
 ---
 

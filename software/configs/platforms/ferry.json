@@ -1,0 +1,8 @@
+{
+  "platform": "ferry",
+  "l_ant_m": 1.831,
+  "assembly_file": "cad/varuna_ferry_mount/Varuna_Ferry_Clamp_Assembly.SLDASM",
+  "measurement_basis": "CAD vertical span of clamp-on ferry rig assembly; coaxial dX=0, dZ=0",
+  "phase_center_verified": false,
+  "notes": "Preliminary CAD lever arm; re-measure ZED-F9P APC to Ping2 transducer face after clamping to gunwale."
+}

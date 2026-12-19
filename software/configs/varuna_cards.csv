@@ -1,7 +1,7 @@
 # Varuna Sahasraksha Marine Pod CANopen Node & Power-Domain Assignment
-# Core marine IP67 avionics stack only; orbital/optional RF & flight-only modules are omitted.
+# Core marine IP67 avionics stack; marine_payload currently shares unswitched VBUS (Rev B TODO: add 0x19 load switch on backplane).
 name,node_id,power_domain_addr,always_on,processor,role
 main_avionics,0x01,0x00,true,osd3358,Central logger / Regime Router / acoustic fusion / power-domain master
-battery_eps,0x04,0x18,true,mcxn947,Dual 2S1P 18650 BMS and VBUS distribution (no vacuum heater)
+battery_eps,0x04,0x18,true,mcxn947,Dual 2S1P 18650 BMS and VBUS distribution (ambient marine profile)
 visible_pru_imu,0x2C,0x1C,false,osd3358,AR0134 PRU optical capture and BMI270 attitude (cos phi cos theta)
-marine_payload,0x34,0x19,false,avionics_bridge,Ping2 100m sonar / TSYS01+EC probe / ZED-F9P RTK / USV 2s cutoff
+marine_payload,0x34,0x00,true,avionics_bridge,Ping2 100m sonar / TSYS01+EC / ZED-F9P RTK / USV 2s cutoff (unswitched VBUS; Rev B switch planned)

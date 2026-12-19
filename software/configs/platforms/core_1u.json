@@ -1,0 +1,8 @@
+{
+  "platform": "core_1u",
+  "l_ant_m": 0.500,
+  "assembly_file": "cad/varuna_1u_core/Varuna_1U_Marine_Assembly.SLDASM",
+  "measurement_basis": "Standalone 1U marine pod pole CAD datum (coaxial dX=0, dZ=0)",
+  "phase_center_verified": false,
+  "notes": "Confirm exact ZED-F9P antenna phase center (APC) to Ping2 transducer face with tape/caliper before survey."
+}

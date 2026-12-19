@@ -2,7 +2,7 @@
 
 ![3D Render of Varuna Visible PRU and IMU](copper-out/render/pcb-3d-iso.png)
 
-Real-time optical capture and inertial attitude card (`OSD3358-512M` dual `200 MHz` Programmable Real-Time Units + `BMI270` 6-DOF IMU + `30-pin` FFC interface) mounted inside the Varuna IP67 marine canister (`CANopen Node 0x2C`, smart power domain `0x1C`).
+Real-time optical capture and inertial attitude card (`OSD3358-512M` dual `200 MHz` Programmable Real-Time Units + `BMI270` 6-DOF IMU + **`36-pin` FFC interface**, `TE_3-1734592-6`, 36 signal + 2 shield pads) mounted inside the Varuna IP67 marine canister (`CANopen Node 0x2C`, smart power domain `0x1C`).
 
 ## Hardware Architecture & Component Choices
 - **Deterministic PRU Nadir Photogrammetry:** Uses the AM335x's dedicated hardware PRU parallel pixel-clock DMA engine (`prudev-00A0.dtso`) instead of USB webcams so `1.2 MP` global-shutter frames from the `AR0134` daughterboard are captured with sub-millisecond timing locked to RTK `1PPS` for clear-water multi-view `pyBathySfM` (`Eq. 3`) and `uBathy` wave dispersion (`Eq. 4`).

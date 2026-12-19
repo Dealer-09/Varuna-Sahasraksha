@@ -49,11 +49,13 @@ def _format_nmea_with_checksum(body_no_dollar_no_star: str) -> str:
 def _generate_synthetic_reef_scene(
     n_grid: int = 18,
     seed: int = 42,
+    pixel_spacing_m: float = 10.0,
 ) -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray, tuple[int, int]]:
-    """Create a spatially autocorrelated clear-water Sentinel-2 10 m reef scene (0.6 - 14.5 m)."""
+    """Create a spatially autocorrelated clear-water Sentinel-2 10 m reef scene (0.7 - 14.5 m)."""
     rng = np.random.default_rng(seed)
-    xs = np.linspace(0.0, 1700.0, n_grid)
-    ys = np.linspace(0.0, 1700.0, n_grid)
+    extent_m = (n_grid - 1) * float(pixel_spacing_m)
+    xs = np.linspace(0.0, extent_m, n_grid)
+    ys = np.linspace(0.0, extent_m, n_grid)
     gx, gy = np.meshgrid(xs, ys)
     xy = np.column_stack([gx.ravel(), gy.ravel()])
 
@@ -61,22 +63,22 @@ def _generate_synthetic_reef_scene(
     # paired with realistic sand/seagrass benthic albedo & mild Kd spatial heterogeneity.
     depth = (
         6.2
-        + 4.4 * np.sin(gx.ravel() / 310.0)
-        + 2.8 * np.cos(gy.ravel() / 270.0)
-        + 1.2 * np.sin((gx.ravel() + gy.ravel()) / 430.0)
+        + 4.4 * np.sin(gx.ravel() / 31.0)
+        + 2.8 * np.cos(gy.ravel() / 27.0)
+        + 1.2 * np.sin((gx.ravel() + gy.ravel()) / 43.0)
     )
     depth = np.clip(depth + rng.normal(0.0, 0.12, size=depth.size), 0.7, 14.5)
 
     # Optically realistic benthic patches (carbonate sand vs dark seagrass) + CDOM/chl optical shift
     # so 2-band linear Stumpf suffers substrate bias whereas 53-feature non-linear LGBM-PSO adapts cleanly.
-    sand_frac = 0.5 + 0.5 * np.tanh(2.5 * np.sin(gx.ravel() / 220.0) * np.cos(gy.ravel() / 240.0))
+    sand_frac = 0.5 + 0.5 * np.tanh(2.5 * np.sin(gx.ravel() / 22.0) * np.cos(gy.ravel() / 24.0))
     alb_coastal = 0.14 + 0.22 * sand_frac
     alb_blue = 0.13 + 0.24 * sand_frac
     alb_green = 0.18 + 0.18 * sand_frac
     alb_red_edge = 0.12 + 0.10 * sand_frac
     alb_red = 0.08 + 0.14 * sand_frac
 
-    cdom_shift = 0.5 + 0.5 * np.sin(gy.ravel() / 290.0)
+    cdom_shift = 0.5 + 0.5 * np.sin(gy.ravel() / 29.0)
     k_coastal = 0.075 + 0.055 * cdom_shift
     k_blue = 0.105 + 0.045 * cdom_shift
     k_green = 0.220 + 0.015 * cdom_shift
@@ -94,7 +96,7 @@ def _generate_synthetic_reef_scene(
         "coastal": np.clip(coastal, 1e-4, 1.0),
         "blue": np.clip(blue, 1e-4, 1.0),
         "green": np.clip(green, 1e-4, 1.0),
-        "yellow613": np.clip(red_edge, 1e-4, 1.0),
+        "red_edge": np.clip(red_edge, 1e-4, 1.0),
         "red": np.clip(red, 1e-4, 1.0),
         "nir": np.clip(nir, 1e-4, 1.0),
     }
@@ -329,8 +331,8 @@ def run_benchmark(repo_root: Path | None = None) -> Path:
         ),
         f"- **Eq. (1) Landsat-9 Virtual Band 613 nm Check:** `rho_613(Pan=0.068, G=0.082, R=0.041) = {l9_r613:.6f}`.",
         "",
-        "## 3. Stage II Spatial Block Cross-Validation (Sentinel-2 10 m, 53 Features, N=324, 5 Folds)",
-        "All preprocessing (`StandardScaler`) and PSO hyperparameter tuning ran strictly inside each training fold (zero spatial leakage).",
+        "## 3. Stage II Spatial Block Cross-Validation (Synthetic Sentinel-2 10 m Spacing, 170×170 m, 53 Features, N=324, 5 Contiguous Folds)",
+        "Preprocessing (`StandardScaler`), contiguous 1-component spatial stripe folds, and fold-internal feature ranking + PSO hyperparameter tuning run strictly inside each training split (zero outer or inner leakage).",
         "",
         "| Model | OOF RMSE (m) | 95% Bootstrap CI (m) | OOF MAE (m) | OOF R2 | LE95 (m) |",
         "|---|---:|---:|---:|---:|---:|",
